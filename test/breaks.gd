@@ -296,12 +296,17 @@ func _cars(l: Level) -> void:
 			l.player.global_position = Vector3(to.origin.x, l.water_at(to.origin) - 3.1, to.origin.z)    # as deep as the splash and the landing both reach
 			l.player.velocity = Vector3.ZERO
 		await _wait(3)
+		# They are awake, and a second is long enough to walk out from under it.
+		e.set_physics_process(false)
+		big.set_physics_process(false)
 		var hp := [e.hp, big.hp]
 		_hit(k)
 		var t := 0
 		while not k.has_meta("down") and t < 600:
 			await get_tree().physics_frame
 			t += 1
+		if is_instance_valid(big):
+			big.set_physics_process(true)
 		_same("it comes down (%.1f s%s)" % [t / 60.0, "" if dry else ", through the water"], k.has_meta("down") and k.gone and not k._model.visible)
 		var left := [0.0 if not is_instance_valid(e) or e.dead() else e.hp, 0.0 if not is_instance_valid(big) or big.dead() else big.hp]
 		_same("on whoever is under it (%s left of %s)" % [left, hp], left[0] <= 0.0 and left[1] < hp[1])
