@@ -111,15 +111,19 @@ Nearly everything in a room that is not the room. `Breakable.TABLE` in `src/worl
 
 | | |
 | --- | --- |
-| **Goes to pieces** | Desks, chairs, cabinets, sofas, copiers, crates, plants, partitions, window panes, light fittings |
-| **Leaves something standing** | Pillars and marble columns wear down in two steps, and the cover gets thinner each time. Shelving and racking empties: shots pass, people do not. Card catalogues, pigeonholes and paper columns end as wrecks |
-| **Falls** | Pictures and clocks off the wall. Chandeliers onto whoever is under them |
+| **Goes to pieces** | Desks, chairs, cabinets, sofas, copiers, crates, plants, partitions, window panes, light fittings, the exit sign, the fire extinguisher. Heaps of paper leave a litter on the floor |
+| **Leaves something standing** | Pillars, marble columns, ledger pylons, giant paper rolls and reception counters wear down in two steps, and the cover gets smaller each time. Shelving and racking empties: shots pass, people do not. Card catalogues, pigeonholes, paper columns and stacks, organ pipes and calculating machines end as wrecks |
+| **Loses its outside** | Wrecked cars, generators and the pneumatic tubes shed glass and panels, and are as much to hide behind as before. A dead generator goes quiet |
+| **Falls** | Pictures and clocks off the wall. Chandeliers onto whoever is under them, and so do the two cars on hooks in the salvage hall. A car creaks for half a second first, and stays where it lands |
+| **Burns** | Oil drums go up like a small canister and leave a fire on the floor for a few seconds |
 
 - It breaks for everyone. Enemy fire, blasts and the Denial Officer's beam do it too, so no cover lasts for ever.
 - It never pays. No health or ammunition comes out of furniture, or the right way to play would be to break every chair.
 - It stays broken, through checkpoints and loading.
-- It never strands you. Anything with a phone, a document or a pickup on it holds until that is dealt with, crates you need to climb do not break, and a window you could climb out of has rails behind the glass.
+- It never strands you. Anything with a phone, a document or a pickup on it holds until that is dealt with (a telephone that has said its piece goes down with the desk), a fallen car leaves a way past for the largest of them, crates you need to climb do not break, and a window you could climb out of has rails behind the glass.
 - It leaves no shadow behind. Bounced light is worked out once and does not notice a desk going, so furniture that can go is never counted in it.
+- Things the story needs hold until they have done their part: the generator in the press room until the power is back, the tube in your office until you have read what it brought.
+- Some things never give: lifts, the pump, control panels, walls and doors, and the wire cages, because they keep people out of places.
 - The boardroom window holds until the Regional Director loses his temper.
 
 To add something: put a line in `TABLE`, a recipe in `art/breakage.py` that cuts its model into pieces, and run `test/breaks.tscn`. Pass `"steady": true` to `prop()` for one that must stay.

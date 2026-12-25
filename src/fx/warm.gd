@@ -64,9 +64,7 @@ static func run(level: Level, frames := 6) -> void:
 		if seen.has(k.what):
 			continue
 		seen[k.what] = true
-		var of: Array = [Breakable.FOLDER + k.what] if Mats.has(Breakable.FOLDER + k.what) else []
-		of.append_array((k.def.get("left", []) as Array).filter(func(q: String) -> bool: return q != ""))
-		for path: String in of:
+		for path: String in k.parts():
 			bits.append(Mats.model(path, "local"))
 	for m in Fx.shards():
 		var one := MeshInstance3D.new()

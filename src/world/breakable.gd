@@ -8,12 +8,18 @@ extends StaticBody3D
 
 ## hp: a staple does 14, the stamp 38, a close riveter shot about 130, a canister 125 at its centre.
 ## ends: how it finishes.
-##   "gone"   in pieces, and out of the way
+##   "gone"   in pieces, and out of the way. Paper leaves a litter you can walk over
 ##   "bare"   what is on it falls out and the frame stands: shots and looks pass, bodies do not
 ##   "worn"   pieces come off and a smaller thing is left standing
 ##   "falls"  off the wall in one piece
 ##   "crash"  down from the ceiling onto whoever is under it
 ## light: shots go on through it, and people walk through it, as they always could
+## firm: bits come off, but what you bump into and hide behind stays as it was
+## fits: how big what is left is at each step, [wide, high, deep], where the model spreads out too far to go by
+## shell: firm, but with its panels gone things roll off it and not off thin air: boxes stood on each other, [wide, high, deep, x, z]
+## keeps: nothing happens to it while there is something to pick up or read anywhere inside it
+## boom: goes up, [how far, how hard], and leaves a fire
+## puff: how much bigger than usual its cloud is. sound: one more noise it makes
 const TABLE := {
 	"desk": {"hp": 70, "kind": "wood"},
 	"cubicle_desk": {"hp": 70, "kind": "metal", "fx": ["splinter", "paper"]},
@@ -53,6 +59,25 @@ const TABLE := {
 	"card_catalogue": {"hp": 90, "kind": "wood", "fx": ["paper_big", "splinter"], "ends": "worn", "left": ["wreck/card_catalogue"]},
 	"paper_column": {"hp": 120, "kind": "paper", "fx": ["paper_big"], "ends": "worn", "left": ["wreck/paper_column"]},
 	"marble_column": {"hp": 190, "kind": "stone", "fx": ["chips", "dust"], "ends": "worn", "left": ["wreck/marble_column_1", "wreck/marble_column_2"], "core": [0.56, 0.3]},
+	"ledger_pylon": {"hp": 170, "kind": "stone", "fx": ["chips", "paper_big"], "ends": "worn", "left": ["wreck/ledger_pylon_1", "wreck/ledger_pylon_2"], "fits": [[0.62, 4.0, 0.62], [0.84, 1.45, 0.84]], "foot": 1.24},
+	"paper_roll_giant": {"hp": 150, "kind": "paper", "fx": ["paper_big", "paper_big"], "ends": "worn", "left": ["wreck/paper_roll_giant_1", "wreck/paper_roll_giant_2"], "fits": [[2.2, 1.86, 1.9], [2.4, 0.72, 0.8]]},
+	"paper_stalagmite": {"hp": 70, "kind": "paper", "fx": ["paper_big"], "ends": "worn", "left": ["wreck/paper_stalagmite"], "fits": [[1.3, 0.6, 1.3]]},
+	"calculator_engine": {"hp": 170, "kind": "metal", "fx": ["spark", "paper_big", "spark_cyan"], "ends": "worn", "left": ["wreck/calculator_engine"], "fits": [[4.1, 1.05, 2.1, 0.0, 0.1]], "sound": "table_split"},
+	"organ_pipes": {"hp": 140, "kind": "metal", "fx": ["dust", "spark"], "ends": "worn", "left": ["wreck/organ_pipes"], "fits": [[6.0, 1.9, 1.3, 0.0, 0.65]], "sound": "collapse"},
+	"reception_counter": {"hp": 130, "kind": "wood", "fx": ["splinter", "paper"], "ends": "worn", "left": ["wreck/reception_counter_1", "wreck/reception_counter_2"], "keeps": true, "glass": true},
+	"tube_station": {"hp": 40, "kind": "metal", "fx": ["paper", "spark"], "ends": "worn", "left": ["wreck/tube_station"], "firm": true, "keeps": true, "glass": true},
+	"car_sedan_wreck": {"hp": 90, "kind": "metal", "fx": ["spark"], "ends": "worn", "left": ["wreck/car_sedan_wreck"], "firm": true, "shell": [[1.8, 0.95, 4.0, 0.0, -0.35], [1.3, 0.45, 1.7, 0.0, -0.35]], "glass": true},
+	"car_hatch_wreck": {"hp": 90, "kind": "metal", "fx": ["spark"], "ends": "worn", "left": ["wreck/car_hatch_wreck"], "firm": true, "shell": [[1.8, 0.95, 3.8, 0.0, 0.0], [1.3, 0.25, 1.9, 0.0, -0.55]], "glass": true},
+	"car_wagon_wreck": {"hp": 90, "kind": "metal", "fx": ["spark"], "ends": "worn", "left": ["wreck/car_wagon_wreck"], "firm": true, "shell": [[1.8, 0.95, 4.6, 0.0, 0.0], [1.3, 0.5, 2.6, 0.0, -0.8]], "glass": true},
+	"car_half": {"hp": 90, "kind": "metal", "fx": ["spark"], "ends": "worn", "left": ["wreck/car_half"], "firm": true, "shell": [[1.8, 0.95, 2.2, 0.0, 0.0], [1.3, 0.45, 1.0, 0.0, 0.6]], "glass": true},
+	"generator": {"hp": 80, "kind": "metal", "fx": ["spark_cyan", "spark", "smoke"], "ends": "worn", "left": ["wreck/generator"], "firm": true, "sound": "power_down"},
+	"drum_cluster": {"hp": 45, "kind": "metal", "fx": [], "boom": [4.2, 90.0]},
+	"fire_extinguisher": {"hp": 12, "kind": "metal", "fx": ["dust", "dust", "smoke"], "light": true, "puff": 2.6, "sound": "valve"},
+	"exit_sign": {"hp": 10, "kind": "metal", "fx": ["spark"], "light": true, "glass": true},
+	"paper_pile_a": {"hp": 12, "kind": "paper", "fx": ["paper"], "left": ["wreck/paper_pile_a"], "light": true},
+	"paper_pile_b": {"hp": 20, "kind": "paper", "fx": ["paper_big"], "left": ["wreck/paper_pile_b"], "light": true},
+	"paper_pile_c": {"hp": 30, "kind": "paper", "fx": ["paper_big"], "left": ["wreck/paper_pile_c"], "light": true},
+	"paper_drift": {"hp": 40, "kind": "paper", "fx": ["paper_big", "paper_big"], "left": ["wreck/paper_drift"]},
 	"portrait_frame": {"hp": 16, "kind": "wood", "ends": "falls", "light": true},
 	"framed_award": {"hp": 8, "kind": "wood", "ends": "falls", "light": true},
 	"notice_board": {"hp": 12, "kind": "paper", "ends": "falls", "light": true},
@@ -82,6 +107,7 @@ var there := true  ## some things only turn up later
 var in_room := ""
 var riders: Array = []  ## stands on this, so it goes too
 var pinned := false  ## something heavy and unbreakable stands on it
+var marks: Array = []  ## written on it, or sounding from it: gone when it first gives
 var on_break := Callable()  ## for things that are more than a model: called with (stage, instant)
 
 var _model: Node3D
@@ -111,6 +137,41 @@ func lighten() -> void:
 	collision_layer = _layer()
 
 
+## Something the table has standing on the floor, hung from the ceiling.
+## opt: lands [x, z, facing, tilt, roll] where it will be lying afterwards, chain [from, to] how high up you can shoot what holds it
+func hang(opt: Dictionary) -> void:
+	def = def.duplicate()
+	def.merge({"ends": "crash", "lands": opt.lands, "hp": opt.get("hp", 70)}, true)
+	def.erase("firm")
+	hp = def.hp
+	var c := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(0.5, opt.chain[1] - opt.chain[0], 0.5)
+	c.shape = sh
+	add_child(c)
+	var at := _model.position
+	c.transform = Transform3D(_model.basis.inverse(), _model.basis.inverse() * Vector3(0, (opt.chain[0] + opt.chain[1]) * 0.5 - at.y, 0))
+	collision_layer = _layer()
+
+
+## Where a hanging thing ends up.
+func landing() -> Transform3D:
+	var q: Array = def.lands
+	var turn := Basis.from_euler(Vector3(deg_to_rad(q[3]), deg_to_rad(q[2]), deg_to_rad(q[4])))
+	return Transform3D(turn, Vector3(q[0], Game.level.b.rooms[in_room].y + 0.05, q[1]))
+
+
+## Every model it can turn into or come apart as.
+func parts() -> Array:
+	var out: Array = (def.get("left", []) as Array).filter(func(q: String) -> bool: return q != "")
+	for q: String in [FOLDER + what, FOLDER + what + "_2"]:
+		if Mats.has(q):
+			out.append(q)
+	if ends() in ["falls", "crash"]:
+		out.append("props/" + what)
+	return out
+
+
 func _layer() -> int:
 	if not there or gone and ends() in ["gone", "falls", "crash"]:
 		return 0
@@ -126,7 +187,7 @@ func ends() -> String:
 ## Bounced light is worked out once and does not look again, so what may go altogether must never have been in its way:
 ## its shadow would stay on the floor. Columns and shelves keep standing, more or less, and stay in.
 func clear_of_light() -> void:
-	if ends() == "bare" or def.has("core"):
+	if ends() == "bare" or def.has("core") or def.get("firm", false):
 		return
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
@@ -161,14 +222,41 @@ func nearest(p: Vector3) -> Vector3:
 func held() -> bool:
 	if pinned or (need != "" and not Game.level.done(need)):
 		return true
-	if ends() != "gone" or lets_through():
+	if not _minds():
 		return false
-	var b := whole_box()
-	var top := AABB(Vector3(b.position.x - 0.1, b.end.y - 0.35, b.position.z - 0.1), Vector3(b.size.x + 0.2, 0.85, b.size.z + 0.2))
+	var top := _on_it()
 	for u: Variant in Game.level.usables + Game.level.pickups:
-		if is_instance_valid(u) and top.has_point(u.global_position):
+		if is_instance_valid(u) and top.has_point(u.global_position) and not _dealt_with(u):
 			return true
 	return false
+
+
+## A telephone goes when the desk goes. A page that has been read can stay where it is, on a thing that does not move.
+func _dealt_with(u: Node3D) -> bool:
+	return u is Phone and u.used or u is Paper and def.get("firm", false) and Game.level._taken.has(u.id)
+
+
+func _minds() -> bool:
+	return def.get("keeps", false) or (ends() == "gone" and not lets_through())
+
+
+## Where something would be, if it were lying on it.
+func _on_it() -> AABB:
+	var b := whole_box()
+	if def.get("keeps", false):
+		return b.grow(0.12)
+	return AABB(Vector3(b.position.x - 0.1, b.end.y - 0.35, b.position.z - 0.1), Vector3(b.size.x + 0.2, 0.85, b.size.z + 0.2))
+
+
+## A telephone that has said what it had to say goes the way of the desk.
+func _hang_up(top: AABB, info: Dictionary, instant: bool) -> void:
+	for u: Variant in Game.level.usables:
+		if u is Phone and u.used and u.visible and top.has_point(u.global_position):
+			u.visible = false
+			if not instant:
+				var n := Mats.model("props/desk_phone", "local")
+				Fx.hold(n, u.global_transform)
+				Fx.chunk(n, info.get("dir", Vector3.UP) + Vector3.UP * 1.5, 2.0, KEEP)
 
 
 func hurt(amount: float, info: Dictionary) -> void:
@@ -189,6 +277,8 @@ func give(info: Dictionary, instant := false) -> void:
 	if gone:
 		return
 	var at := whole_box()
+	if _minds():
+		_hang_up(_on_it(), info, instant)
 	stage += 1
 	var left: Array = def.get("left", [])
 	gone = stage >= maxi(left.size(), 1)
@@ -196,29 +286,39 @@ func give(info: Dictionary, instant := false) -> void:
 	Game.level._dead[id if stage == 1 else "%s+%d" % [id, stage]] = true
 	if on_break.is_valid():
 		on_break.call(stage, instant)
-	elif left.is_empty():
+	elif left.is_empty() or ends() == "crash":
 		_model.visible = false
 		_model.set_meta("gone", true)
 	else:
 		_swap(left[stage - 1])
 	collision_layer = _layer()
-	if ends() != "bare" and not lets_through():
+	if ends() != "bare" and not lets_through() and not def.get("firm", false):
 		if gone and collision_layer == 0:
 			remove_from_group("navmesh")
 		Game.level.ground_changed()
+	for m: Variant in marks:
+		if is_instance_valid(m):
+			m.queue_free()
+	marks.clear()
 	if instant:
+		if def.has("lands"):
+			Game.level.set_down(self)
 		return
 	var dir: Vector3 = info.get("dir", Vector3.UP)
 	match ends():
 		"falls":
 			_fall(dir)
 		"crash":
-			Crash.drop(_model, what, info.get("by"))
+			Crash.drop(self, info.get("by"))
 		_:
 			_scatter(at, dir, info.get("kind", "") == "blast")
 	_noise(at, info)
 	if gone and ends() == "gone":
 		_let_go(at, info)
+	if def.has("boom"):
+		var by: Variant = info.get("by")
+		Combat.blast(by if is_instance_valid(by) else null, at.get_center(), def.boom[0], def.boom[1])
+		Hazard.pool(null, Vector3(at.get_center().x, maxf(at.position.y, Game.level.wet.get(in_room, -100.0)), at.get_center().z), 1.7, 6.5, 14.0)
 	if def.get("lit", false):
 		for l: Lamp in Game.level.lamps.get(in_room, []):
 			var d := l.global_position - centre()
@@ -240,8 +340,35 @@ func _swap(path: String) -> void:
 		var b := Level.bounds(n)
 		var w: float = def.core[stage - 1]
 		resize(AABB(Vector3(-w * 0.5, b.position.y, -w * 0.5), Vector3(w, b.size.y, w)), b.size.x)
-	elif ends() == "worn":
+	elif def.has("fits"):
+		var f: Array = def.fits[stage - 1] + [0.0, 0.0]
+		resize(AABB(Vector3(f[3] - f[0] * 0.5, Level.bounds(n).position.y, f[4] - f[2] * 0.5), Vector3(f[0], f[1], f[2])), def.get("foot", 0.0))
+	elif def.has("shell"):
+		if shape:
+			shape.queue_free()
+		shape = shell(self)
+	elif ends() == "worn" and not def.get("firm", false):
+		if shape == null:
+			for c in get_children():
+				c.queue_free()
+			Game.level.mesh_shapes(self, n)
 		resize(Level.bounds(n))
+
+
+## Boxes for a car without its bonnet. Gives the lowest.
+func shell(to: StaticBody3D) -> CollisionShape3D:
+	var low: CollisionShape3D
+	var y := 0.0
+	for q: Array in def.shell:
+		var c := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(q[0], q[1], q[2])
+		c.shape = sh
+		c.position = Vector3(q[3], y + q[1] * 0.5, q[4])
+		to.add_child(c)
+		y += q[1]
+		low = low if low else c
+	return low
 
 
 ## For things made on the spot: what it fills, and something to hit.
@@ -276,6 +403,8 @@ func resize(b: AABB, foot := 0.0) -> void:
 
 func _scatter(at: AABB, dir: Vector3, hard: bool) -> void:
 	var path := FOLDER + what
+	if stage > 1 and Mats.has(path + "_%d" % stage):
+		path += "_%d" % stage
 	if not Mats.has(path):
 		return
 	var d := Mats.model(path, "local")
@@ -302,7 +431,7 @@ func _noise(at: AABB, info: Dictionary) -> void:
 	else:
 		var fx: Array = def.get("fx", ["splinter"] if def.kind == "wood" else ["dust"])
 		for f: String in fx:
-			Fx.burst(f, c, dir, clampf(size, 0.6, 1.8))
+			Fx.burst(f, c, dir, clampf(size, 0.6, 1.8) * def.get("puff", 1.0))
 			if at.size.y > 2.4:
 				Fx.burst(f, c + Vector3.UP * at.size.y * 0.28, dir, clampf(size, 0.6, 1.8))
 		if at.size.length() > 1.2:
@@ -314,6 +443,8 @@ func _noise(at: AABB, info: Dictionary) -> void:
 	if def.kind != "glass":
 		var big := clampf(at.size.length() / 3.0, 0.0, 1.0)
 		Sfx.at(LOUD[def.kind], c, -9.0 + 7.0 * big, 1.35 - 0.35 * big, 1.1)
+	if def.has("sound"):
+		Sfx.at(def.sound, c, 0.0, 1.0, 1.3)
 	if at.size.length() > 1.6:
 		Fx.jolt(c, 0.12 if def.kind != "stone" else 0.4, 10.0)
 	if info.get("by") == Game.player:
