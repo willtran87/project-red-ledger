@@ -83,6 +83,7 @@ The rest are run the same way, as `res://test/NAME.tscn`. Each prints what is wr
 | `save` | Saving, loading, and five kinds of damaged file |
 | `leak` | Loads and drops every chapter three times and looks for anything piling up |
 | `breaks` | Breaks everything in chapter `ch=N`, walks round what is left, saves and loads it |
+| `meeting` | The boardroom doors in chapter 4, from every place you could be standing when they shut |
 | `wreck` | Photographs places in `ch=N` before, during and after, into `shots=DIR`, and times it (window needed) |
 | `mix` | Loudness of voices, effects and music in the running game |
 | `screen` | Window shapes and full screen (needs a window, so leave out `--headless`) |

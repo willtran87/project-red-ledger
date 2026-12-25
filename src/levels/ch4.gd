@@ -8,6 +8,7 @@ const NIGHT := Color("8fb0e0")
 
 var _boss: Enemy
 var _rising := false
+var _called := false  ## the talking is over, and the meeting only waits for you to be in the room
 
 
 func plan() -> void:
@@ -295,10 +296,10 @@ func story() -> void:
 	on("director_clear", _vacant)
 	zone("terrace", [5, 20.6, 45, 31.6], func() -> void: Sfx.ambience("storm", -3.0))
 	zone("legal", [29, 5, 43, 18.6], func() -> void: Sfx.ambience("exec", -6.0))
-	zone("board_w", [50, -4.8, 57.8, 4.8], func() -> void: after(16.0 if not done("told") else 7.0, func() -> void: do("meeting")))
+	zone("board_w", [50, -4.8, 57.8, 4.8], func() -> void: after(16.0 if not done("told") else 7.0, _call_in))
 	on("told", func(i: bool) -> void:
 		if not i:
-			after(12.0, func() -> void: do("meeting")))
+			after(12.0, _call_in))
 	ink("hall", "EXCLUDED: EVERYONE", Vector3(27.7, 4.3, 0), -90, 0.42)
 	ink("pool", "TYPE NOTHING YOU WOULD NOT WANT TRUE", Vector3(14, 3.5, -6.3), 180, 0.26, 0.0, 14.0)
 	ink("lounge", "PLEASE MAKE YOURSELF AT LOSS", Vector3(14, 3.6, 6.3), 0, 0.24)
@@ -333,6 +334,32 @@ func _released(instant: bool) -> void:
 	goal("The terrace is open. Go through the lounge")
 	if not instant:
 		dim(["pool"], 0.25, 1.0)
+
+
+func _call_in() -> void:
+	_called = true
+	if not done("meeting") and not _inside(player):
+		goal("Go to the boardroom")
+
+
+## The doors shut behind you, never in front of you. A dash can still beat them as they close, so whoever ends up
+## on the wrong side is let back in.
+func _mind_the_doors() -> void:
+	var d: Door = doors["board"]
+	if not done("meeting"):
+		if _inside(player, 1.6):
+			do("meeting")
+	elif d.sealed:
+		if not _inside(player):
+			d.release()
+	elif _inside(player, 1.6) and (not is_instance_valid(_boss) or _inside(_boss, 2.4)):
+		d.seal()
+
+
+## In the boardroom, and at least so far from its doors.
+func _inside(who: Node3D, clear := 0.0) -> bool:
+	var at: Vector3 = who.global_position - doors["board"].global_position
+	return at.x > 0.0 and Vector2(at.x, at.z).length() > clear
 
 
 ## The floor of the boardroom is a lid.
@@ -380,6 +407,8 @@ func _meeting(instant: bool) -> void:
 
 func _physics_process(dt: float) -> void:
 	super(dt)
+	if _called and player.alive and not done("director_clear"):
+		_mind_the_doors()
 	if _rising and is_instance_valid(_boss):
 		_boss.global_position.y = movers["lift"].global_position.y + 0.04
 		_boss.velocity = Vector3.ZERO
