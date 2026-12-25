@@ -1,0 +1,237 @@
+extends Node
+## Runs the show: title, loading, playing, dying, counting up, going on.
+
+var level: Level
+var hud: Hud
+var menu: Menu
+var ui: CanvasLayer
+var back: Node3D  ## what is behind the title
+var busy := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	ui = CanvasLayer.new()
+	add_child(ui)
+	hud = Hud.new()
+	hud.visible = false
+	hud.process_mode = Node.PROCESS_MODE_PAUSABLE
+	ui.add_child(hud)
+	menu = Menu.new()
+	ui.add_child(menu)
+	menu.chose.connect(_chose)
+	var args := OS.get_cmdline_user_args()
+	for i in args.size():
+		if args[i] == "chapter" and i + 1 < args.size():
+			Game.resume = {}
+			await get_tree().process_frame
+			play(int(args[i + 1]))
+			return
+	if not args.has("quiet"):
+		title()
+
+
+func title() -> void:
+	_drop_level()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.visible = false
+	Sfx.quiet()
+	Sfx.muffle(false)
+	Sfx.music("title")
+	if back == null:
+		back = load("res://src/ui/title_room.gd").new()
+		add_child(back)
+	menu.title()
+
+
+func _drop_level() -> void:
+	if level:
+		Game.level = null
+		Game.player = null
+		remove_child(level)
+		level.free()
+		level = null
+
+
+func play(ch: int) -> void:
+	if busy:
+		return
+	busy = true
+	if back:
+		back.queue_free()
+		back = null
+	_drop_level()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.visible = false
+	Sfx.quiet()
+	Sfx.muffle(false)
+	Game.chapter = ch
+	var bar := menu.loading(ch)
+	Game.fit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	level = (load(Game.CHAPTERS[ch].script) as GDScript).new()
+	level.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(level)
+	level.finished.connect(_finished)
+	level.lost.connect(_lost)
+	await level.raise_up(func(k: float) -> void:
+		if is_instance_valid(bar):
+			bar.size.x = 420.0 * 0.75 * k
+		await get_tree().process_frame)
+	hud.bind(level)
+	Sfx.music(level.music_id)
+	# Let the bounce light settle and the shaders compile before anyone sees it, and before anyone moves.
+	level.player._process(0.016)
+	level.process_mode = Node.PROCESS_MODE_DISABLED
+	await Warm.survey(level, func(k: float) -> void:
+		if is_instance_valid(bar):
+			bar.size.x = 420.0 * (0.75 + 0.25 * k))
+	await Warm.run(level)      # last, because it has to be done with the settings that will be used
+	for i in 24:
+		await get_tree().process_frame
+	Game.gpu_ms = 0.0
+	level.process_mode = Node.PROCESS_MODE_PAUSABLE
+	menu.clear()
+	hud.visible = true
+	busy = false
+	if Game.resume.is_empty() or Game.resume.get("chapter") != ch:
+		level.save_here()
+
+
+func read_document(doc: String) -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu.read(doc)
+	Game.fit()
+
+
+const TIPS := {
+	"staple_driver": "Staple Driver: hold %s for a staple that goes through everything in line",
+	"twin_bore_riveter": "Twin-Bore Riveter: %s throws the tape. Hook something and it reels you in",
+	"audit_repeater": "Audit Repeater: hold %s to plant your feet and double the rate",
+	"catastrophe_launcher": "Catastrophe Launcher: %s sets a canister off in the air",
+	"plasma_copier": "Plasma Copier: %s stuns everything in front of you",
+	"binding_engine": "Binding Engine: hold on",
+}
+
+
+func new_weapon(id: String) -> void:
+	var w: String = TIPS[id]
+	hud.tip("w_" + id, w % Game.key_name("alt_fire").to_lower() if w.contains("%s") else w, 7.0)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if level == null or busy or menu.showing():
+		return
+	if e.is_action_pressed("pause"):
+		pause()
+	elif e.is_action_pressed("map"):
+		hud.show_map = true
+	elif e.is_action_released("map"):
+		hud.show_map = false
+
+
+func pause() -> void:
+	if level == null or level.over or not level.player.alive:
+		return
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Sfx.muffle(true)
+	menu.pause()
+	Game.fit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and level and not busy and not menu.showing() and not Game.bot and OS.get_cmdline_user_args().is_empty():
+		pause()
+
+
+func _lost() -> void:
+	hud.visible = true
+	await get_tree().create_timer(1.3).timeout
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu.dead()
+	Game.fit()
+
+
+func _finished() -> void:
+	var ch := Game.chapter
+	level.tally.secrets_total = level.secrets
+	var t: Dictionary = level.tally
+	var c: Dictionary = Game.CHAPTERS[ch]
+	Game.progress.unlocked = maxi(Game.progress.unlocked, mini(ch + 2, Game.CHAPTERS.size()))
+	var g := Menu.grade(t, ch)
+	var best: Dictionary = Game.progress.best.get(c.id, {})
+	if best.is_empty() or t.time < best.time:
+		Game.progress.best[c.id] = {"time": t.time, "grade": g, "kills": t.kills}
+	Game.resume = {}
+	Game.save()
+	if ch == Game.CHAPTERS.size() - 1:
+		Game.progress.finished = true
+		Game.save()
+	await get_tree().create_timer(1.2, true).timeout
+	hud.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Sfx.quiet()
+	if ch == Game.CHAPTERS.size() - 1:
+		_epilogue(t, ch)
+		return
+	Sfx.music("tally")
+	menu.tally(t, ch)
+
+
+func _epilogue(t: Dictionary, ch: int) -> void:
+	Sfx.music("epilogue")
+	menu.cards([["", 1.2], ["Claim 0000001 was paid at 4:26 in the morning.", 3.6], ["So was the next one.", 2.8], ["And the next.", 2.6], ["41,309,226 claims were reopened.\nNobody at the company could say who had authorized it.", 5.0], ["", 0.8]], func() -> void:
+		Sfx.burst("phone_ring_loop", 2.4, -6.0)
+		Sfx.say("c_601")
+		menu.cards([["Monday, 9:14 AM", 2.4, 26, Type.GREY], ["\"Hello? Hi. It's a tree.\nIt's come down on next door's fence.\nIs this the right number?\"", 6.0, 36, Type.GOLD], ["You pick up a pen.", 3.6], ["RED LEDGER", 4.0, 96, Type.RED], ["Remade from the original Red Ledger.\n\nModels, textures, music and voices generated from code.\nHands and figures from the MakeHuman base mesh, CC0.\nType set in Inter and DejaVu Sans Mono.", 6.0, 24, Type.GREY]], func() -> void:
+			Sfx.music("tally")
+			menu.tally(t, ch)))
+
+
+func _chose(what: String, value: Variant) -> void:
+	match what:
+		"start":
+			Game.resume = {}
+			Game.carry = {}
+			_kit(int(value))
+			Game.save()
+			menu.clear()
+			play(int(value))
+		"continue":
+			Game.difficulty = int(Game.resume.get("difficulty", Game.difficulty))
+			play(int(Game.resume.chapter))
+		"next":
+			if int(value) >= Game.CHAPTERS.size() - 1:
+				title()
+			else:
+				play(int(value) + 1)
+		"retry":
+			play(Game.chapter)
+		"resume":
+			menu.clear()
+			Sfx.muffle(false)
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_tree().paused = false
+		"title":
+			title()
+		"quit":
+			Game.save()
+			get_tree().quit()
+
+
+## Starting partway through: what you would have been carrying.
+func _kit(ch: int) -> void:
+	if ch == 0:
+		return
+	var have := ["staple_driver", "twin_bore_riveter"]
+	if ch >= 2:
+		have += ["audit_repeater", "catastrophe_launcher"]
+	if ch >= 3:
+		have.append("plasma_copier")
+	Game.carry = {"health": 100.0, "armour": 50.0, "armour_kind": 1, "arms": {"have": have, "ammo": {"staples": 120, "fasteners": 24, "canisters": 10 if ch >= 2 else 0, "toner": 90 if ch >= 3 else 0}, "now": have[-1]}}

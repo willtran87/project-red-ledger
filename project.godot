@@ -1,0 +1,124 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Red Ledger HD"
+config/description="Every loss must be adjusted."
+config/version="1.0.0"
+run/main_scene="res://src/main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+boot_splash/bg_color=Color(0.02, 0.02, 0.022, 1)
+boot_splash/show_image=false
+config/icon="res://icon.svg"
+
+[audio]
+
+buses/default_bus_layout="res://src/core/buses.tres"
+
+[autoload]
+
+Sfx="*res://src/core/sfx.gd"
+Game="*res://src/core/game.gd"
+Fx="*res://src/fx/fx.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=0
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/dpi/allow_hidpi=true
+
+[importer_defaults]
+
+texture={
+"compress/channel_pack": 0,
+"compress/hdr_compression": 1,
+"compress/high_quality": true,
+"compress/lossy_quality": 0.7,
+"compress/mode": 2,
+"compress/normal_map": 2,
+"compress/rdo_quality_loss": 0.0,
+"compress/uastc_level": 0,
+"detect_3d/compress_to": 0,
+"editor/convert_colors_with_editor_theme": false,
+"editor/scale_with_editor_scale": false,
+"mipmaps/generate": true,
+"mipmaps/limit": -1,
+"process/fix_alpha_border": false,
+"process/hdr_as_srgb": false,
+"process/hdr_clamp_exposure": false,
+"process/normal_map_invert_y": false,
+"process/premult_alpha": false,
+"process/size_limit": 0,
+"roughness/mode": 1,
+"roughness/src_normal": "",
+"svg/scale": 1.0
+}
+
+[layer_names]
+
+3d_physics/layer_1="World"
+3d_physics/layer_2="Player"
+3d_physics/layer_3="Enemies"
+3d_physics/layer_4="Pickups"
+3d_physics/layer_5="Debris"
+3d_physics/layer_6="Hitboxes"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+3d/default_gravity=22.0
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/use_taa=false
+anti_aliasing/quality/msaa_3d=0
+textures/default_filters/anisotropic_filtering_level=4
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/positional_shadow/atlas_size=8192
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
+occlusion_culling/use_occlusion_culling=true
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+anti_aliasing/quality/use_debanding=true
+global_illumination/gi/use_half_resolution=true
+environment/ssao/quality=2
+environment/ssil/quality=2
+environment/volumetric_fog/volume_size=96
+environment/volumetric_fog/volume_depth=96
+reflections/reflection_atlas/reflection_size=256
+reflections/reflection_atlas/reflection_count=48
+decals/filter=3
+limits/cluster_builder/max_clustered_elements=512
+
+[shader_globals]
+
+ink_level={
+"type": "float",
+"value": 0.0
+}
+ink_tex={
+"type": "sampler2D",
+"value": "res://assets/tex/ink.webp"
+}
+noise_tex={
+"type": "sampler2D",
+"value": "res://assets/tex/noise.webp"
+}
+fill_light={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+wet_height={
+"type": "float",
+"value": -100.0
+}
+game_time={
+"type": "float",
+"value": 0.0
+}
