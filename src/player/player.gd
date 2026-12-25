@@ -463,11 +463,20 @@ func _look_for_use() -> void:
 		if d > u.get_meta("reach", 2.7):
 			continue
 		var k := to.normalized().dot(aim())
-		if k > best and Combat.clear(self, eye(), eye() + to * 0.9):
+		if k > best and _can_see(u.use_point()):
 			best = k
 			focus = u
 	if focus and Input.is_action_just_pressed("use"):
 		focus.use(self)
+
+
+## Its middle, its near edge, or just above it. When you lean over a shelf, something often hides the exact middle.
+func _can_see(at: Vector3) -> bool:
+	var near := ((eye() - at) * Vector3(1, 0, 1)).limit_length(0.22)
+	for q: Vector3 in [at, at + near, at + Vector3.UP * 0.15]:
+		if Combat.clear(self, eye(), eye() + (q - eye()) * 0.9):
+			return true
+	return false
 
 
 func give(what: String, n: int, by: Node3D = null) -> bool:

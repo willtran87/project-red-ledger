@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3b1dkabbulgc"
 path.bptc="res://.godot/imported/bone_paper_n.webp-5a8370cf863cb686a62091e5738cd9be.bptc.ctex"
+path.astc="res://.godot/imported/bone_paper_n.webp-5a8370cf863cb686a62091e5738cd9be.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/bone_paper_n.webp"
-dest_files=["res://.godot/imported/bone_paper_n.webp-5a8370cf863cb686a62091e5738cd9be.bptc.ctex"]
+dest_files=["res://.godot/imported/bone_paper_n.webp-5a8370cf863cb686a62091e5738cd9be.bptc.ctex", "res://.godot/imported/bone_paper_n.webp-5a8370cf863cb686a62091e5738cd9be.astc.ctex"]
 
 [params]
 

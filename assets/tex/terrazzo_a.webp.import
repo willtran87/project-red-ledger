@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dkybdhogvbgo6"
 path.bptc="res://.godot/imported/terrazzo_a.webp-ce2afeba103c81532d16c404ec81c657.bptc.ctex"
+path.astc="res://.godot/imported/terrazzo_a.webp-ce2afeba103c81532d16c404ec81c657.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/terrazzo_a.webp"
-dest_files=["res://.godot/imported/terrazzo_a.webp-ce2afeba103c81532d16c404ec81c657.bptc.ctex"]
+dest_files=["res://.godot/imported/terrazzo_a.webp-ce2afeba103c81532d16c404ec81c657.bptc.ctex", "res://.godot/imported/terrazzo_a.webp-ce2afeba103c81532d16c404ec81c657.astc.ctex"]
 
 [params]
 

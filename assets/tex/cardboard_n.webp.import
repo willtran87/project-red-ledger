@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cfyh8dq1kw606"
 path.bptc="res://.godot/imported/cardboard_n.webp-71fcb2544a463c9917e2383d0e0d7bfb.bptc.ctex"
+path.astc="res://.godot/imported/cardboard_n.webp-71fcb2544a463c9917e2383d0e0d7bfb.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/cardboard_n.webp"
-dest_files=["res://.godot/imported/cardboard_n.webp-71fcb2544a463c9917e2383d0e0d7bfb.bptc.ctex"]
+dest_files=["res://.godot/imported/cardboard_n.webp-71fcb2544a463c9917e2383d0e0d7bfb.bptc.ctex", "res://.godot/imported/cardboard_n.webp-71fcb2544a463c9917e2383d0e0d7bfb.astc.ctex"]
 
 [params]
 

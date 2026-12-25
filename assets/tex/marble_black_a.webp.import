@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cl1xtfyy03uio"
 path.bptc="res://.godot/imported/marble_black_a.webp-73ee96773c32bec358fca629d20de237.bptc.ctex"
+path.astc="res://.godot/imported/marble_black_a.webp-73ee96773c32bec358fca629d20de237.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/marble_black_a.webp"
-dest_files=["res://.godot/imported/marble_black_a.webp-73ee96773c32bec358fca629d20de237.bptc.ctex"]
+dest_files=["res://.godot/imported/marble_black_a.webp-73ee96773c32bec358fca629d20de237.bptc.ctex", "res://.godot/imported/marble_black_a.webp-73ee96773c32bec358fca629d20de237.astc.ctex"]
 
 [params]
 

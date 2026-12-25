@@ -67,6 +67,11 @@ texture={
 3d_physics/layer_5="Debris"
 3d_physics/layer_6="Hitboxes"
 
+[navigation]
+
+world/map_use_async_iterations=false
+world/region_use_async_iterations=false
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
@@ -80,6 +85,7 @@ renderer/rendering_method="forward_plus"
 anti_aliasing/quality/use_taa=false
 anti_aliasing/quality/msaa_3d=0
 textures/default_filters/anisotropic_filtering_level=4
+textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/positional_shadow/atlas_size=8192
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3

@@ -48,6 +48,7 @@ var _fired := {}
 var _turns := {}
 var _graves: Array = []
 var _maps := {}
+static var lost_maps := 0  ## how often a walking map had to be put back
 var _pvs := {}
 var _room_now := ""
 var _heat_t := 0.0
@@ -178,15 +179,8 @@ func _bake() -> void:
 		NavigationServer3D.parse_source_geometry_data(probe, src, self)
 	var left := [0]
 	for big: bool in [false, true]:
-		var map := NavigationServer3D.map_create()
-		NavigationServer3D.map_set_up(map, Vector3.UP)
-		NavigationServer3D.map_set_cell_size(map, 0.2)
-		NavigationServer3D.map_set_cell_height(map, 0.2)
-		NavigationServer3D.map_set_active(map, true)
-		_maps[big] = map
-		var region := NavigationServer3D.region_create()
-		NavigationServer3D.region_set_map(region, map)
-		_regions.append(region)
+		_lay_map(big)
+		var region := _regions[-1]
 		if _nav_cache.has(key):
 			NavigationServer3D.region_set_navigation_mesh(region, _nav_cache[key][1 if big else 0])
 			continue
@@ -202,8 +196,48 @@ func _bake() -> void:
 		await get_tree().process_frame
 	if has_meta("nav") and key != "test":
 		_nav_cache[key] = get_meta("nav")
+	var made: Array = _nav_cache[key] if _nav_cache.has(key) else get_meta("nav", [])
+	for i in mini(made.size(), 2):
+		await _make_sure(i, made[i])
 	for l: Dictionary in get_meta("links", []):
 		_add_link(l)
+
+
+func _lay_map(big: bool) -> void:
+	var map := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_up(map, Vector3.UP)
+	NavigationServer3D.map_set_cell_size(map, 0.2)
+	NavigationServer3D.map_set_cell_height(map, 0.2)
+	NavigationServer3D.map_set_active(map, true)
+	_maps[big] = map
+	var region := NavigationServer3D.region_create()
+	NavigationServer3D.region_set_map(region, map)
+	_regions.append(region)
+
+
+## With the engine's background updates on, about one new map in twenty never came up, and nobody of that size could
+## find a way anywhere. They are off now (project.godot). This looks anyway, and lays a map that is stuck again.
+func _make_sure(i: int, nm: NavigationMesh) -> void:
+	if nm.get_polygon_count() == 0:
+		return
+	var on := Vector3.ZERO
+	var poly := nm.get_polygon(nm.get_polygon_count() / 2)
+	for v in poly:
+		on += nm.vertices[v] / poly.size()
+	for turn in 60:
+		await get_tree().physics_frame
+		if not is_inside_tree():
+			return
+		if NavigationServer3D.map_get_closest_point(_maps[i == 1], on).distance_to(on) < 1.0:
+			return
+		if turn % 12 == 11:
+			lost_maps += 1
+			NavigationServer3D.free_rid(_regions[i])
+			NavigationServer3D.free_rid(_maps[i == 1])
+			_lay_map(i == 1)
+			_regions[i] = _regions.pop_back()
+			NavigationServer3D.region_set_navigation_mesh(_regions[i], nm)
+	push_error("The %s walking map never came up" % ("large" if i == 1 else "normal"))
 
 
 func _probe() -> NavigationMesh:

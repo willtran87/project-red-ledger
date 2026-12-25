@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3w5uqvqionew"
 path.bptc="res://.godot/imported/corrugated_a.webp-e0313b5b3e763fa56353b03b423cca6c.bptc.ctex"
+path.astc="res://.godot/imported/corrugated_a.webp-e0313b5b3e763fa56353b03b423cca6c.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/corrugated_a.webp"
-dest_files=["res://.godot/imported/corrugated_a.webp-e0313b5b3e763fa56353b03b423cca6c.bptc.ctex"]
+dest_files=["res://.godot/imported/corrugated_a.webp-e0313b5b3e763fa56353b03b423cca6c.bptc.ctex", "res://.godot/imported/corrugated_a.webp-e0313b5b3e763fa56353b03b423cca6c.astc.ctex"]
 
 [params]
 

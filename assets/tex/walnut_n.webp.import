@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://vm37kpapxr2w"
 path.bptc="res://.godot/imported/walnut_n.webp-35f5c6c72f747a70373d5242e900f683.bptc.ctex"
+path.astc="res://.godot/imported/walnut_n.webp-35f5c6c72f747a70373d5242e900f683.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/walnut_n.webp"
-dest_files=["res://.godot/imported/walnut_n.webp-35f5c6c72f747a70373d5242e900f683.bptc.ctex"]
+dest_files=["res://.godot/imported/walnut_n.webp-35f5c6c72f747a70373d5242e900f683.bptc.ctex", "res://.godot/imported/walnut_n.webp-35f5c6c72f747a70373d5242e900f683.astc.ctex"]
 
 [params]
 

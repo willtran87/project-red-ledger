@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dk6nq6ghd2f1t"
 path.bptc="res://.godot/imported/hazard_n.webp-56171abca26d03a9dfbb5190e67a2aea.bptc.ctex"
+path.astc="res://.godot/imported/hazard_n.webp-56171abca26d03a9dfbb5190e67a2aea.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/hazard_n.webp"
-dest_files=["res://.godot/imported/hazard_n.webp-56171abca26d03a9dfbb5190e67a2aea.bptc.ctex"]
+dest_files=["res://.godot/imported/hazard_n.webp-56171abca26d03a9dfbb5190e67a2aea.bptc.ctex", "res://.godot/imported/hazard_n.webp-56171abca26d03a9dfbb5190e67a2aea.astc.ctex"]
 
 [params]
 

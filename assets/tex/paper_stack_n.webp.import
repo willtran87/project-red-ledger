@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bbnv1ijf622lo"
 path.bptc="res://.godot/imported/paper_stack_n.webp-556212a16640c62407584ac437cdd1a5.bptc.ctex"
+path.astc="res://.godot/imported/paper_stack_n.webp-556212a16640c62407584ac437cdd1a5.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/paper_stack_n.webp"
-dest_files=["res://.godot/imported/paper_stack_n.webp-556212a16640c62407584ac437cdd1a5.bptc.ctex"]
+dest_files=["res://.godot/imported/paper_stack_n.webp-556212a16640c62407584ac437cdd1a5.bptc.ctex", "res://.godot/imported/paper_stack_n.webp-556212a16640c62407584ac437cdd1a5.astc.ctex"]
 
 [params]
 

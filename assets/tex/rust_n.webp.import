@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://iwle1skyupdw"
 path.bptc="res://.godot/imported/rust_n.webp-29ebd4921a80f204aae6d424a11350af.bptc.ctex"
+path.astc="res://.godot/imported/rust_n.webp-29ebd4921a80f204aae6d424a11350af.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/rust_n.webp"
-dest_files=["res://.godot/imported/rust_n.webp-29ebd4921a80f204aae6d424a11350af.bptc.ctex"]
+dest_files=["res://.godot/imported/rust_n.webp-29ebd4921a80f204aae6d424a11350af.bptc.ctex", "res://.godot/imported/rust_n.webp-29ebd4921a80f204aae6d424a11350af.astc.ctex"]
 
 [params]
 

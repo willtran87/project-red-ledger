@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bj5ove6jk45yk"
 path.bptc="res://.godot/imported/leather_n.webp-0d7f6f9cb69b0de09516ac3c9ebbe3f4.bptc.ctex"
+path.astc="res://.godot/imported/leather_n.webp-0d7f6f9cb69b0de09516ac3c9ebbe3f4.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/leather_n.webp"
-dest_files=["res://.godot/imported/leather_n.webp-0d7f6f9cb69b0de09516ac3c9ebbe3f4.bptc.ctex"]
+dest_files=["res://.godot/imported/leather_n.webp-0d7f6f9cb69b0de09516ac3c9ebbe3f4.bptc.ctex", "res://.godot/imported/leather_n.webp-0d7f6f9cb69b0de09516ac3c9ebbe3f4.astc.ctex"]
 
 [params]
 

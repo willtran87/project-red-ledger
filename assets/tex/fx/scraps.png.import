@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c2frlcbb7nj4y"
 path.bptc="res://.godot/imported/scraps.png-49963ff44439e086b5ec98c2d0086830.bptc.ctex"
+path.astc="res://.godot/imported/scraps.png-49963ff44439e086b5ec98c2d0086830.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/fx/scraps.png"
-dest_files=["res://.godot/imported/scraps.png-49963ff44439e086b5ec98c2d0086830.bptc.ctex"]
+dest_files=["res://.godot/imported/scraps.png-49963ff44439e086b5ec98c2d0086830.bptc.ctex", "res://.godot/imported/scraps.png-49963ff44439e086b5ec98c2d0086830.astc.ctex"]
 
 [params]
 

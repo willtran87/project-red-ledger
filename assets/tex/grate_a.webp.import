@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://necgd2row0ef"
 path.bptc="res://.godot/imported/grate_a.webp-3ccedca01ebfef78acf4d6fae370b116.bptc.ctex"
+path.astc="res://.godot/imported/grate_a.webp-3ccedca01ebfef78acf4d6fae370b116.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/grate_a.webp"
-dest_files=["res://.godot/imported/grate_a.webp-3ccedca01ebfef78acf4d6fae370b116.bptc.ctex"]
+dest_files=["res://.godot/imported/grate_a.webp-3ccedca01ebfef78acf4d6fae370b116.bptc.ctex", "res://.godot/imported/grate_a.webp-3ccedca01ebfef78acf4d6fae370b116.astc.ctex"]
 
 [params]
 

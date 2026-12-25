@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dnu0hh0fu7kj7"
 path.bptc="res://.godot/imported/tile_white_a.webp-b014c3bf6d6e794777e46a639b52a4a5.bptc.ctex"
+path.astc="res://.godot/imported/tile_white_a.webp-b014c3bf6d6e794777e46a639b52a4a5.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/tile_white_a.webp"
-dest_files=["res://.godot/imported/tile_white_a.webp-b014c3bf6d6e794777e46a639b52a4a5.bptc.ctex"]
+dest_files=["res://.godot/imported/tile_white_a.webp-b014c3bf6d6e794777e46a639b52a4a5.bptc.ctex", "res://.godot/imported/tile_white_a.webp-b014c3bf6d6e794777e46a639b52a4a5.astc.ctex"]
 
 [params]
 

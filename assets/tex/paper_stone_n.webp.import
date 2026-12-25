@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d03echygd5ydv"
 path.bptc="res://.godot/imported/paper_stone_n.webp-4cbea1f307276fd46f7a59581bd64a73.bptc.ctex"
+path.astc="res://.godot/imported/paper_stone_n.webp-4cbea1f307276fd46f7a59581bd64a73.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/paper_stone_n.webp"
-dest_files=["res://.godot/imported/paper_stone_n.webp-4cbea1f307276fd46f7a59581bd64a73.bptc.ctex"]
+dest_files=["res://.godot/imported/paper_stone_n.webp-4cbea1f307276fd46f7a59581bd64a73.bptc.ctex", "res://.godot/imported/paper_stone_n.webp-4cbea1f307276fd46f7a59581bd64a73.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://4av1e5w3xl2o"
 path.bptc="res://.godot/imported/perforated_n.webp-871b9ecba3632f2f6328233cff452af1.bptc.ctex"
+path.astc="res://.godot/imported/perforated_n.webp-871b9ecba3632f2f6328233cff452af1.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/perforated_n.webp"
-dest_files=["res://.godot/imported/perforated_n.webp-871b9ecba3632f2f6328233cff452af1.bptc.ctex"]
+dest_files=["res://.godot/imported/perforated_n.webp-871b9ecba3632f2f6328233cff452af1.bptc.ctex", "res://.godot/imported/perforated_n.webp-871b9ecba3632f2f6328233cff452af1.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0j426utva7op"
 path.bptc="res://.godot/imported/carpet_a.webp-442ee0290476b6e74a4d44ae822e10c8.bptc.ctex"
+path.astc="res://.godot/imported/carpet_a.webp-442ee0290476b6e74a4d44ae822e10c8.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/carpet_a.webp"
-dest_files=["res://.godot/imported/carpet_a.webp-442ee0290476b6e74a4d44ae822e10c8.bptc.ctex"]
+dest_files=["res://.godot/imported/carpet_a.webp-442ee0290476b6e74a4d44ae822e10c8.bptc.ctex", "res://.godot/imported/carpet_a.webp-442ee0290476b6e74a4d44ae822e10c8.astc.ctex"]
 
 [params]
 

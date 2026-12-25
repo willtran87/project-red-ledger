@@ -142,7 +142,14 @@ func _ready() -> void:
 	var way := (u.global_position - p.eye()).normalized()
 	p.face(atan2(-way.x, -way.z), asin(way.y))
 	await _wait(0.4)
+	var before := [p.focus, p.frozen, p.global_position]
 	await _tap(JOY_BUTTON_X)
+	var tries := Time.get_ticks_msec()
+	while not main.menu.showing() and Time.get_ticks_msec() - tries < 3000:
+		await get_tree().process_frame
+	if not main.menu.showing():
+		var to: Vector3 = u.use_point() - p.eye()
+		print("      paper '%s' at %s, usable %s; stood at %s, now %s, frozen %s, now %s; in focus %s, now %s; %.2f m away, aim %.2f, clear %s, in the way %s; time scale %.2f, paused %s, health %.0f" % [u.get("doc"), u.global_position, u.can_use(), before[2], p.global_position, before[1], p.frozen, before[0], p.focus, to.length(), to.normalized().dot(p.aim()), Combat.clear(p, p.eye(), p.eye() + to * 0.9), Combat.ray(p, p.eye(), u.use_point()).get("collider"), Engine.time_scale, get_tree().paused, p.health])
 	await _until(func() -> bool: return main.menu.showing(), "a paper opening with X")
 	await _tap(JOY_BUTTON_B)
 	await _until(func() -> bool: return not main.menu.showing(), "putting it down with B")
@@ -201,8 +208,12 @@ func _screen(s: String) -> void:
 	await _until(func() -> bool: return main.menu._screen == s and get_viewport().gui_get_focus_owner() != null, "%s with something lit" % s)
 
 
+## In the game's own time, so a busy computer does not cut a held button short, and at least two frames, so none is missed.
 func _wait(s: float) -> void:
-	await get_tree().create_timer(s, true, false, true).timeout
+	for i in ceili(s * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _until(f: Callable, what: String, limit := 12.0) -> void:

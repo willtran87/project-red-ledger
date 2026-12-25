@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://btli3yi1op28p"
 path.bptc="res://.godot/imported/steel_n.webp-b5ce3f7272d4d1e0d2966af51917d0a1.bptc.ctex"
+path.astc="res://.godot/imported/steel_n.webp-b5ce3f7272d4d1e0d2966af51917d0a1.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/steel_n.webp"
-dest_files=["res://.godot/imported/steel_n.webp-b5ce3f7272d4d1e0d2966af51917d0a1.bptc.ctex"]
+dest_files=["res://.godot/imported/steel_n.webp-b5ce3f7272d4d1e0d2966af51917d0a1.bptc.ctex", "res://.godot/imported/steel_n.webp-b5ce3f7272d4d1e0d2966af51917d0a1.astc.ctex"]
 
 [params]
 

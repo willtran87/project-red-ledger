@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://ghho8slcslg0"
 path.bptc="res://.godot/imported/acoustic_a.webp-73e9216404ae461550ad74f34de68ab2.bptc.ctex"
+path.astc="res://.godot/imported/acoustic_a.webp-73e9216404ae461550ad74f34de68ab2.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/acoustic_a.webp"
-dest_files=["res://.godot/imported/acoustic_a.webp-73e9216404ae461550ad74f34de68ab2.bptc.ctex"]
+dest_files=["res://.godot/imported/acoustic_a.webp-73e9216404ae461550ad74f34de68ab2.bptc.ctex", "res://.godot/imported/acoustic_a.webp-73e9216404ae461550ad74f34de68ab2.astc.ctex"]
 
 [params]
 

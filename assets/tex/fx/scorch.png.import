@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfrniywwapw7b"
 path.bptc="res://.godot/imported/scorch.png-6c00e79147e21214c1fd465ac7c3970d.bptc.ctex"
+path.astc="res://.godot/imported/scorch.png-6c00e79147e21214c1fd465ac7c3970d.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/fx/scorch.png"
-dest_files=["res://.godot/imported/scorch.png-6c00e79147e21214c1fd465ac7c3970d.bptc.ctex"]
+dest_files=["res://.godot/imported/scorch.png-6c00e79147e21214c1fd465ac7c3970d.bptc.ctex", "res://.godot/imported/scorch.png-6c00e79147e21214c1fd465ac7c3970d.astc.ctex"]
 
 [params]
 

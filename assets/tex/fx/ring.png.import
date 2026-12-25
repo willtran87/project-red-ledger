@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhc2e8qswpd81"
 path.bptc="res://.godot/imported/ring.png-5bca74ff98f22aa8b38748c37d755453.bptc.ctex"
+path.astc="res://.godot/imported/ring.png-5bca74ff98f22aa8b38748c37d755453.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/fx/ring.png"
-dest_files=["res://.godot/imported/ring.png-5bca74ff98f22aa8b38748c37d755453.bptc.ctex"]
+dest_files=["res://.godot/imported/ring.png-5bca74ff98f22aa8b38748c37d755453.bptc.ctex", "res://.godot/imported/ring.png-5bca74ff98f22aa8b38748c37d755453.astc.ctex"]
 
 [params]
 

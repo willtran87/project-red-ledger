@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cryn8ynmq3jpu"
 path.bptc="res://.godot/imported/concrete_floor_a.webp-662a88f3f09c7279ac71a45390bc75ab.bptc.ctex"
+path.astc="res://.godot/imported/concrete_floor_a.webp-662a88f3f09c7279ac71a45390bc75ab.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/concrete_floor_a.webp"
-dest_files=["res://.godot/imported/concrete_floor_a.webp-662a88f3f09c7279ac71a45390bc75ab.bptc.ctex"]
+dest_files=["res://.godot/imported/concrete_floor_a.webp-662a88f3f09c7279ac71a45390bc75ab.bptc.ctex", "res://.godot/imported/concrete_floor_a.webp-662a88f3f09c7279ac71a45390bc75ab.astc.ctex"]
 
 [params]
 

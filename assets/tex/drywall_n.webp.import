@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxn4v0k5ya2fl"
 path.bptc="res://.godot/imported/drywall_n.webp-bbfcb1b27c857998494ed90a096a1d73.bptc.ctex"
+path.astc="res://.godot/imported/drywall_n.webp-bbfcb1b27c857998494ed90a096a1d73.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/drywall_n.webp"
-dest_files=["res://.godot/imported/drywall_n.webp-bbfcb1b27c857998494ed90a096a1d73.bptc.ctex"]
+dest_files=["res://.godot/imported/drywall_n.webp-bbfcb1b27c857998494ed90a096a1d73.bptc.ctex", "res://.godot/imported/drywall_n.webp-bbfcb1b27c857998494ed90a096a1d73.astc.ctex"]
 
 [params]
 

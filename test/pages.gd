@@ -47,6 +47,9 @@ func _same(what: String, ok: bool) -> void:
 
 func _wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
+	# On a slow frame the timer can run out before the new page has taken the old one's place.
+	for i in 3:
+		await get_tree().process_frame
 
 
 func _live() -> Array:

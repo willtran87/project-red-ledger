@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvlgq0ibw7vti"
 path.bptc="res://.godot/imported/brass_n.webp-790b803e14f8a3acdf2b55624e3837c8.bptc.ctex"
+path.astc="res://.godot/imported/brass_n.webp-790b803e14f8a3acdf2b55624e3837c8.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/brass_n.webp"
-dest_files=["res://.godot/imported/brass_n.webp-790b803e14f8a3acdf2b55624e3837c8.bptc.ctex"]
+dest_files=["res://.godot/imported/brass_n.webp-790b803e14f8a3acdf2b55624e3837c8.bptc.ctex", "res://.godot/imported/brass_n.webp-790b803e14f8a3acdf2b55624e3837c8.astc.ctex"]
 
 [params]
 

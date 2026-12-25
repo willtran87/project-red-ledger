@@ -8,13 +8,25 @@ A ground-up remake of [Red Ledger](https://github.com/willtran87/red-ledger). No
 
 ## Play
 
-Needs [Godot 4.8](https://godotengine.org/download). There is no exported app yet.
+Open `build/Red Ledger HD.app`. It needs nothing else installed. `build/` is not in git, so after a fresh clone, make it first (below).
+
+To run from source instead, install [Godot 4.8](https://godotengine.org/download):
 
 ```bash
 /Applications/Godot.app/Contents/MacOS/Godot --path .
 ```
 
-The first start takes about a minute longer while shaders compile.
+The first start takes longer while shaders compile.
+
+### Building the Mac app
+
+Needs Godot 4.8 and its [export templates](https://godotengine.org/download/archive/4.8-stable/) (only `macos.zip` and `version.txt` are used, in `~/Library/Application Support/Godot/export_templates/4.8.stable/`).
+
+```bash
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --export-release macOS
+```
+
+The app is for Apple silicon and macOS 13 or later. It is signed for local use only: on someone else's Mac, macOS will block it until it is signed and notarized with an Apple Developer account. The first import on a new checkout takes several minutes, because each texture is made in two formats.
 
 | | Keyboard and mouse | Controller |
 |---|---|---|
