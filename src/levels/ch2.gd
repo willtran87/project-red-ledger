@@ -93,9 +93,8 @@ func _wreck(room: String, kind: String, x: float, z: float, deg: float, up := 0.
 	var n := prop(room, "car_%s_wreck" % kind if kind != "half" else "car_half", x, z, deg, {"up": up, "nav": up < 0.5})
 	if when != "":
 		# The date is chalked on the glass, the way a yard does it.
-		var bs := Basis(Vector3.UP, deg_to_rad(deg))
-		text(room, when, n.position + Vector3.UP * 1.62, deg, 0.34, Color("f2e24a"), {"tilt": -18.0, "shaded": false})
-		bs = bs
+		var l := text(room, when, n.position + Vector3.UP * 1.62, deg, 0.34, Color("f2e24a"), {"tilt": -18.0, "shaded": false})
+		(n.get_meta("body") as Breakable).marks.append(l)
 
 
 func furnish() -> void:
@@ -142,9 +141,10 @@ func furnish() -> void:
 	phone("bureau", 9.7, -2.95, 0.75, -90, ["i_201", "i_202"], {"flag": "iris2", "now": true})
 
 	# The hall, above the water.
-	for q: Array in [[24.0, -6.0, 5.2, "hatch", 30.0], [44.0, 22.0, 4.6, "wagon", 110.0]]:
+	# Shoot one, or what holds it, and it comes down. It has to miss the stairs, and leave a way past.
+	for q: Array in [[24.0, -6.0, 5.2, "hatch", 30.0, [23.4, -5.8, 74.0, 2.0, -4.0]], [44.0, 22.0, 4.6, "wagon", 110.0, [43.9, 24.7, 95.0, -2.0, 3.0]]]:
 		prop("hall", "gantry_hook", q[0], q[1], 0, {"up": 12.4, "solid": "", "nav": false})
-		prop("hall", "car_%s_wreck" % q[3], q[0], q[1], q[4], {"up": 5.0 + q[2] - 1.7, "tilt": 14.0, "nav": false})
+		prop("hall", "car_%s_wreck" % q[3], q[0], q[1], q[4], {"up": 5.0 + q[2] - 1.7, "tilt": 14.0, "nav": false, "hangs": {"lands": q[5], "chain": [q[2] - 0.3, 8.1]}})
 	_gear()
 	for q: Array in [[16.0, -8.0], [16.0, 6.0], [16.0, 20.0], [50.0, -8.0], [50.0, 10.0]]:
 		prop("hall", "work_lamp", q[0] + (2.1 if q[0] < 30 else -2.0), q[1], 90 if q[0] < 30 else -90, {"up": 5.0, "solid": ""})
@@ -198,7 +198,7 @@ func furnish() -> void:
 	prop("press", "crate_stack", 30.4, -18.4, 0, {"steady": true})
 	prop("press", "crate_stack", 30.4, -18.4, 8, {"up": 0.91, "steady": true})
 	prop("press", "pallet_racking", 14.0, -20.6, 90)
-	prop("press", "generator", 28.8, -30.6, 0)
+	(prop("press", "generator", 28.8, -30.6, 0).get_meta("body") as Breakable).need = "power"    # it has something to do first
 	prop("press", "tool_chest", 20.0, -14.8, 180)
 	wall("press", "pipe_manifold", "n", 15.6)
 	barrel("press", 29.4, -23.6)

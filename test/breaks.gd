@@ -26,10 +26,18 @@ func _ready() -> void:
 	_count(l)
 	await _sight(l)
 	await _bars(l)
+	var before := _places(l)
+	await _firm(l)
+	await _drums(l)
+	await _hums(l)
+	await _cars(l)
+	await _steps(l)
+	await _calls(l)
+	await _heaps(l)
 	await _one(l)
 	if ch == 0:
 		await _pairs(l)
-	var before := _places(l)
+		await _heaps(l)    # these only turn up when the lights have gone out
 	await _all(l)
 	_layers(l, "after breaking it all")
 	_walk(l, before)
@@ -187,6 +195,196 @@ func _pairs(l: Level) -> void:
 	_same("and one left alone turned up in its new place", b.filter(func(k: Breakable) -> bool: return k._model.is_visible_in_tree() and k.collision_layer == Combat.SOFT).size() == 1)
 
 
+func _first(l: Level, what: Callable) -> Breakable:
+	for k in l.breakables:
+		if not k.gone and k.there and not k.held() and what.call(k):
+			return k
+	return null
+
+
+func _hit(k: Breakable, harm := 9999.0) -> void:
+	k.hurt(harm, {"by": null, "dir": Vector3.RIGHT, "kind": "bullet", "pos": k.centre()})
+
+
+func _wait(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+## A wreck loses its glass and is still just as much to hide behind.
+func _firm(l: Level) -> void:
+	var k := _first(l, func(q: Breakable) -> bool: return q.def.get("firm", false) and q.marks.size() > 0)
+	if k == null:
+		k = _first(l, func(q: Breakable) -> bool: return q.def.get("firm", false))
+	if k == null:
+		return
+	var was := k.whole_box()
+	var mark: Variant = k.marks[0] if k.marks.size() else null
+	_hit(k)
+	await _wait(4)
+	_same("%s loses pieces and stays where it was, as solid as before" % k.what, k.gone and k.whole_box().is_equal_approx(was) and k.collision_layer == Combat.WORLD and l._ground_t < 0.0)
+	if mark:
+		_same("and what was written on its glass goes with the glass", not is_instance_valid(mark))
+
+
+## Drums burn and take what is next to them along.
+func _drums(l: Level) -> void:
+	var k := _first(l, func(q: Breakable) -> bool: return q.def.has("boom"))
+	if k == null:
+		return
+	var c := k.centre()
+	var had := l.find_children("*", "Hazard", true, false).size()
+	var e: Enemy = l.foe("mail", c.x + 1.6, c.z, k.whole_box().position.y + 0.05, 0.0, {})
+	await _wait(3)
+	var hp := e.hp
+	_hit(k)
+	await _wait(6)
+	var fires := l.get_children().filter(func(n: Node) -> bool: return n is Hazard).size()
+	_same("a drum goes up, hurts whoever is beside it (%.0f of %.0f left) and leaves a fire" % [e.hp if is_instance_valid(e) else 0.0, hp], k.gone and (not is_instance_valid(e) or e.hp < hp) and fires > had)
+	_calm(l)
+
+
+## A dead generator makes no noise.
+func _hums(l: Level) -> void:
+	var g := l.breakables.filter(func(q: Breakable) -> bool: return q.what == "generator")
+	if ch != 1:
+		return
+	_same("both generators below can be heard", g.size() == 2 and g.all(func(q: Breakable) -> bool: return q.marks.size() == 1))
+	var press: Breakable = g.filter(func(q: Breakable) -> bool: return q.in_room == "press")[0]
+	var other: Breakable = g.filter(func(q: Breakable) -> bool: return q.in_room != "press")[0]
+	_same("the one the power comes from holds until it has done that", press.held())
+	var sound: Node = other.marks[0]
+	_hit(other)
+	await _wait(4)
+	_same("shot, the other goes quiet", other.gone and not is_instance_valid(sound))
+
+
+## The two on hooks. Once into the water, once onto a dry floor with somebody under it.
+func _cars(l: Level) -> void:
+	var up := l.breakables.filter(func(q: Breakable) -> bool: return q.def.has("lands"))
+	if up.is_empty():
+		return
+	_same("two cars hang from the ceiling", up.size() == 2)
+	# Where you walk below, before and after.
+	var foot := l.near_floor(Vector3(37.4, -5.0, 20.0))
+	var way := func(big: bool) -> float:
+		var to := l.near_floor(Vector3(52.0, -5.0, 23.0), big)
+		var p := l.route(foot, to, big)
+		var long := 0.0
+		for i in range(1, p.size()):
+			long += p[i].distance_to(p[i - 1])
+		return long if p.size() and p[-1].distance_to(to) < 0.6 else -1.0
+	var had := [way.call(false), way.call(true)]
+	for i in 2:
+		var k: Breakable = up[i]
+		var dry := i == 1
+		if dry:
+			l.waters["hall"].y = -5.4
+		var to := k.landing()
+		# The chain counts.
+		var top := Combat.ray(l, k._model.global_position + Vector3(3, 4.2, 0), k._model.global_position + Vector3(-3, 4.2, 0))
+		_same("what holds it can be shot", not top.is_empty() and top.collider == k)
+		var e: Enemy = l.foe("warden", to.origin.x + 0.3, to.origin.z, -4.95, 0.0, {})
+		var big: Enemy = l.foe("mass", to.origin.x - 0.2, to.origin.z + 0.4, -4.95, 0.0, {})
+		if dry:
+			l.player.alive = true
+			l.player.health = 100.0
+			l.player.global_position = to * Vector3(0.4, 0.1, -2.1)    # under the very end of it
+		else:
+			l.player.alive = true
+			l.player.health = 100.0
+			l.player.global_position = Vector3(to.origin.x, l.water_at(to.origin) - 3.1, to.origin.z)    # as deep as the splash and the landing both reach
+			l.player.velocity = Vector3.ZERO
+		await _wait(3)
+		var hp := [e.hp, big.hp]
+		_hit(k)
+		var t := 0
+		while not k.has_meta("down") and t < 600:
+			await get_tree().physics_frame
+			t += 1
+		_same("it comes down (%.1f s%s)" % [t / 60.0, "" if dry else ", through the water"], k.has_meta("down") and k.gone and not k._model.visible)
+		var left := [0.0 if not is_instance_valid(e) or e.dead() else e.hp, 0.0 if not is_instance_valid(big) or big.dead() else big.hp]
+		_same("on whoever is under it (%s left of %s)" % [left, hp], left[0] <= 0.0 and left[1] < hp[1])
+		if not dry:
+			_same("a swimmer is hit once (health %.0f)" % l.player.health, l.player.alive and l.player.health < 100.0)
+		if dry:
+			var p: Vector3 = to.affine_inverse() * l.player.global_position
+			_same("and you are hurt, not killed, and beside it (health %.0f, %s)" % [l.player.health, p.snapped(Vector3.ONE * 0.1)], l.player.health < 100.0 and l.player.health > 0.0)
+		var n: Node3D = k.get_meta("down")
+		var body: StaticBody3D = n.get_meta("body")
+		await _wait(2)
+		var beside: Array = [l.player] if dry else []
+		if is_instance_valid(big) and not big.dead():
+			beside.append(big)
+		for who: Node3D in beside:
+			var ask := PhysicsShapeQueryParameters3D.new()
+			var sh := CylinderShape3D.new()
+			sh.radius = who.girth() * 0.8
+			sh.height = 0.6
+			ask.shape = sh
+			ask.transform.origin = who.global_position + Vector3.UP * 0.7
+			ask.collision_mask = Combat.WORLD
+			_same("%s is not stuck in it" % ("the player" if who == l.player else "the big one"), l.get_world_3d().direct_space_state.intersect_shape(ask).all(func(q: Dictionary) -> bool: return q.collider != body))
+		_same("it lies there, and can be hidden behind", n.global_transform.is_equal_approx(to) and body.collision_layer == Combat.WORLD and not Combat.ray(l, to.origin + Vector3(0, 6, 0), to.origin).is_empty())
+		_calm(l)
+		l.player.global_position = Vector3(16, 0.1, 12)
+	await _wait(60)
+	while l._rebaking or l._ground_t >= 0.0:
+		await get_tree().physics_frame
+	await _wait(10)
+	var now := [way.call(false), way.call(true)]
+	_same("there is still a way from the stairs to the lower door: %.1f m, was %.1f. For big ones %.1f, was %.1f" % [now[0], had[0], now[1], had[1]], now[0] > 0.0 and now[0] < had[0] + 6.0 and (had[1] < 0.0 or (now[1] > 0.0 and now[1] < had[1] + 8.0)))
+
+
+## What wears down does it a step at a time, and each step hides less.
+func _steps(l: Level) -> void:
+	var seen := {}
+	for k in l.breakables:
+		if seen.has(k.what) or k.ends() != "worn" or k.def.get("firm", false) or k.held() or k.gone or not k.there or k.stage > 0:
+			continue
+		seen[k.what] = true
+		var big := [k.box.get_volume()]
+		while not k.gone:
+			_hit(k)
+			await _wait(3)
+			big.append(k.box.get_volume())
+		var shrinks := range(1, big.size()).all(func(i: int) -> bool: return big[i] < big[i - 1] + 0.01)
+		var solid := k.get_children().any(func(c: Node) -> bool: return c is CollisionShape3D and not c.is_queued_for_deletion())
+		_same("%s goes down in %d: %s m3" % [k.what, big.size() - 1, big.map(func(v: float) -> float: return snappedf(v, 0.1))], shrinks and solid)
+
+
+## Once a telephone has said its piece, what it stands on can break, and it does not hang in the air.
+func _calls(l: Level) -> void:
+	for u: Node3D in l.usables:
+		if not u is Phone:
+			continue
+		var on := l.breakables.filter(func(k: Breakable) -> bool: return k._minds() and not k.gone and k._on_it().has_point(u.global_position))
+		if on.is_empty():
+			continue
+		var k: Breakable = on[0]
+		var before := k.held()
+		u.used = true
+		u.stop()
+		l.take(u.id)
+		var after := k.held()
+		if after:
+			continue    # something else lies there too
+		_hit(k)
+		await _wait(4)
+		_same("%s waits for its telephone, and then takes it down with it" % k.what, before and k.stage > 0 and not u.visible)
+
+
+## What lay half sunk in a heap of paper must not hang in the air when the heap is gone.
+func _heaps(l: Level) -> void:
+	for k in l.breakables:
+		if not k.def.has("left") or k.ends() != "gone" or k.riders.is_empty() or k.gone or k.held() or not k.there:
+			continue
+		_hit(k)
+		await _wait(6)
+		_same("%s in %s takes what lay on it down with it" % [k.what, k.in_room], k.gone and k.riders.all(func(r: Variant) -> bool:
+			return not is_instance_valid(r) or (r.gone if r is Breakable else not r.visible)))
+
+
 ## The lot, as fast as it will go.
 func _all(l: Level) -> void:
 	var worst := 0.0
@@ -217,7 +415,7 @@ func _all(l: Level) -> void:
 
 ## Glass that waits for its moment: not before, all of it then, and the way through is open.
 func _board(l: Level) -> void:
-	var late := l.breakables.filter(func(k: Breakable) -> bool: return k.need != "")
+	var late := l.breakables.filter(func(k: Breakable) -> bool: return k.what == "pane" and k.need != "")
 	if late.is_empty():
 		return
 	_same("%d panes hold until their moment" % late.size(), late.all(func(k: Breakable) -> bool: return not k.gone))
@@ -234,7 +432,7 @@ func _board(l: Level) -> void:
 
 func _way_out(l: Level, when: String) -> void:
 	for k in l.breakables:
-		if k.need != "":
+		if k.what == "pane" and k.need != "":
 			var z := k.global_basis.z
 			_same("the way through is open %s" % when, Combat.ray(l, k.centre() + z, k.centre() - z, Combat.WORLD | Combat.FENCE).is_empty())
 			return
@@ -244,7 +442,7 @@ func _layers(l: Level, when: String) -> void:
 	var wrong := []
 	for k in l.breakables:
 		var want := k._layer()
-		if k.collision_layer != want or (k.gone and k.ends() in ["gone", "falls", "crash"] and not k.on_break.is_valid() and k._model.visible):
+		if k.collision_layer != want or (k.gone and k.ends() in ["gone", "falls", "crash"] and not k.on_break.is_valid() and k._model.visible and (k.ends() == "crash" or not k.def.has("left"))):
 			wrong.append(k.id)
 	_same("nothing broken is still in the way %s%s" % [when, "" if wrong.is_empty() else ": %s" % [wrong.slice(0, 6)]], wrong.is_empty())
 

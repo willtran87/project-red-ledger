@@ -64,6 +64,7 @@ var _rebake_again := false
 var _rebake_for: Array = []
 var _crash: Array = []  ## what is about to break, and why
 var _crash_frame := -1
+var wet := {}  ## rooms with water on the floor, and how high it was to begin with
 var _ground_t := -1.0
 var _props := {}  ## room id -> [Node3D]
 
@@ -466,9 +467,11 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 	if frail:
 		body = Breakable.new()
 		body.setup(name, n, room)
-		body.clear_of_light()
 		if none:
 			body.lighten()
+		if opt.has("hangs"):
+			body.hang(opt.hangs)
+		body.clear_of_light()
 		add_breakable(body, opt.get("id", "%s@%.1f,%.1f,%.1f/%d" % [name, x, z, opt.get("up", 0.0), roundi(deg)]))
 	else:
 		body = StaticBody3D.new()
@@ -477,19 +480,7 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 	if not frail or opt.has("kind"):
 		body.set_meta("kind", opt.get("kind", "metal"))
 	if solid is String and solid == "mesh":
-		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-			var key := mi.mesh.get_rid()
-			if not _boxes.has(key):
-				_boxes[key] = mi.mesh.create_trimesh_shape()
-			var cs := CollisionShape3D.new()
-			cs.shape = _boxes[key]
-			body.add_child(cs)
-			var xf := Transform3D()
-			var k: Node = mi
-			while k != n:
-				xf = (k as Node3D).transform * xf
-				k = k.get_parent()
-			cs.transform = xf
+		mesh_shapes(body, n)
 		if frail:
 			body.box = bounds(n)
 	else:
@@ -528,6 +519,25 @@ static func fit(n: Node3D, layers: int, live := false, noshadow := false) -> voi
 		mi.visibility_range_end = clampf(big * 45.0, 26.0, 140.0)
 		if big < 0.5 or noshadow:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Solid in the shape of the model itself, and not of a box round it.
+func mesh_shapes(body: StaticBody3D, n: Node3D) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		if not mi.visible:
+			continue
+		var key := mi.mesh.get_rid()
+		if not _boxes.has(key):
+			_boxes[key] = mi.mesh.create_trimesh_shape()
+		var cs := CollisionShape3D.new()
+		cs.shape = _boxes[key]
+		body.add_child(cs)
+		var xf := Transform3D()
+		var k: Node = mi
+		while k != n:
+			xf = (k as Node3D).transform * xf
+			k = k.get_parent()
+		cs.transform = xf
 
 
 ## Things that are only there before or after something has happened.
@@ -879,6 +889,7 @@ func flat_water(room: String, y: float) -> MeshInstance3D:
 	m.layers = r.layer
 	m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	r.node.add_child(m)
+	wet[room] = y
 	return m
 
 
@@ -996,10 +1007,12 @@ func add_breakable(k: Breakable, id: String) -> void:
 ## What stands on what. A lamp goes with its desk, and a desk with an engine on it is not going anywhere.
 func _stack() -> void:
 	for k in breakables:
-		if k.ends() != "gone" or k.lets_through() or k.what == "fitting":
+		if k.ends() != "gone" or (k.lets_through() and not k.def.has("left")) or k.what == "fitting":
 			continue
 		var a := k.whole_box()
 		var low := minf(0.2, a.size.y * 0.3)
+		if k.def.has("left"):
+			low = maxf(low, a.size.y - 0.2)  # half sunk into a heap of paper is on it too
 		var top := AABB(Vector3(a.position.x, a.end.y - low, a.position.z), Vector3(a.size.x, low + 0.22, a.size.z))
 		for n: Node3D in _props.get(k.in_room, []):
 			if n == k._model or not top.has_point(n.global_position):
@@ -1020,13 +1033,12 @@ func _pieces() -> void:
 		if seen.has(k.what):
 			continue
 		seen[k.what] = true
-		if Mats.has(Breakable.FOLDER + k.what):
-			Mats.model(Breakable.FOLDER + k.what, "local").free()
-		for p: String in k.def.get("left", []):
-			if p != "":
-				Mats.model(p, "").free()
-		if k.ends() in ["falls", "crash"]:
-			Mats.model("props/" + k.what, "local").free()
+		for p: String in k.parts():
+			var n := Mats.model(p, "" if p.begins_with("wreck/") else "local")
+			if k.shape == null and k.ends() == "worn" and not k.def.get("firm", false) and p.begins_with("wreck/"):
+				for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+					_boxes[mi.mesh.get_rid()] = mi.mesh.create_trimesh_shape()
+			n.free()
 	Fx.shards()
 
 
@@ -1036,6 +1048,25 @@ func smash(k: Breakable, info: Dictionary) -> void:
 		return
 	k.due = true
 	_crash.append([k, info])
+
+
+## What came down from the ceiling is lying there now, and that is where it stays.
+func set_down(k: Breakable) -> void:
+	var r: Builder.Room = b.rooms[k.in_room]
+	var n := Mats.model(k.def.left[0], "")
+	r.node.add_child(n)
+	n.global_transform = k.landing()
+	fit(n, r.layer, true)
+	var body := StaticBody3D.new()
+	body.collision_layer = Combat.WORLD
+	body.collision_mask = 0
+	body.set_meta("kind", "metal")
+	k.shell(body)
+	body.add_to_group("navmesh")
+	n.add_child(body)
+	n.set_meta("body", body)
+	k.set_meta("down", n)
+	ground_changed()
 
 
 func ground_changed() -> void:
@@ -1389,6 +1420,9 @@ func hum(room: String, sound: String, x: float, z: float, db := -6.0, reach := 0
 	add_child(n)
 	n.global_position = at(room, x, z, 1.0)
 	Sfx.loop(sound, n, db, reach)
+	for k in breakables:
+		if k.what == "generator" and k.in_room == room and k.global_position.distance_to(n.global_position) < 1.6:
+			k.marks.append(n)
 
 
 ## Rain, and now and then a flash of lightning, over an open yard.
