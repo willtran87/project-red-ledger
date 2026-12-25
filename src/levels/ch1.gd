@@ -95,8 +95,8 @@ func _pod(x: float, z: float, seed_: int) -> void:
 	for q: Array in [[-1, -1, 0], [1, -1, -90], [1, 1, 180], [-1, 1, 90]]:
 		prop("claims", "cubicle_desk", x + q[0] * 0.92, z + q[1] * 0.92, q[2] + 180.0, {"solid": [1.6, 0.76, 1.6]})
 		var a := (seed_ * 37 + k * 71) % 60 - 30.0
-		prop("claims", "office_chair", x + q[0] * 1.95, z + q[1] * 1.6, a + (90.0 if q[0] < 0 else -90.0), {"solid": "", "until": "blackout"})
-		prop("claims", "office_chair", x + q[0] * (2.2 + 0.3 * (k % 2)), z + q[1] * 1.9, a * 5.0, {"solid": "", "when": "blackout", "tilt": 90.0 if k % 2 else 0.0, "up": 0.3 if k % 2 else 0.0})
+		prop("claims", "office_chair", x + q[0] * 1.95, z + q[1] * 1.6, a + (90.0 if q[0] < 0 else -90.0), {"solid": "", "until": "blackout", "id": "pod%d_%d" % [seed_, k]})
+		prop("claims", "office_chair", x + q[0] * (2.2 + 0.3 * (k % 2)), z + q[1] * 1.9, a * 5.0, {"solid": "", "when": "blackout", "tilt": 90.0 if k % 2 else 0.0, "up": 0.3 if k % 2 else 0.0, "id": "pod%d_%d" % [seed_, k]})
 		k += 1
 
 

@@ -511,7 +511,15 @@ func _follow(l: Level, p: Player, dt: float, foe: Enemy) -> bool:
 		"wait":
 			if l.done(s[1]):
 				return true
-			_hunt(l, p, dt, foe)
+			# Some things only happen once you are there. Whoever is about has 20 seconds to be dealt with first.
+			if s.size() > 4 and foe == null and (step_t > 20.0 or not l.enemies.any(func(e: Enemy) -> bool: return e.awake())):
+				var there := Vector3(s[2], s[3], s[4])
+				if here.distance_to(there) > 1.5:
+					_walk(l, p, there, dt, null)
+				else:
+					_stop()
+			else:
+				_hunt(l, p, dt, foe)
 		"fight":
 			if step_t > 1.5 and l.enemies.filter(func(e: Enemy) -> bool: return e.awake() and e.global_position.distance_to(here) < 45.0 and (step_t < 20.0 or not _shut_in(l, e, here))).is_empty():
 				return true

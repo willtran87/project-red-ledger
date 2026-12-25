@@ -52,6 +52,9 @@ func bind(level: Node3D) -> void:
 	_pool("inkmist", 10, _puffs(6, 0.3, 1.0, 0.55, 2.2, Color(0.015, 0.013, 0.018), 0.0, 0.8))
 	_pool("paper", 12, _scraps(16, 3.6, 1.5, 0.07))
 	_pool("paper_big", 8, _scraps(70, 6.5, 3.2, 0.13))
+	_pool("glass", 14, _bits(34, 5.0, 1.0, Vector2(0.035, 0.05), Color("9fb8b4"), Color("dff2ee"), {"rough": 0.05, "spec": 1.0, "shine": 0.5}))
+	_pool("splinter", 8, _bits(26, 4.6, 0.9, Vector2(0.02, 0.09), Color("4a2c18"), Color("8a6038"), {"thin": 0.6}))
+	_pool("chips", 8, _bits(30, 4.4, 1.0, Vector2(0.05, 0.05), Color("56544f"), Color("8f8b83"), {}))
 	_pool("paper_burn", 6, _scraps(40, 5.5, 2.4, 0.11, Color(1.0, 0.35, 0.05)))
 	for i in DECALS:
 		var d := Decal.new()
@@ -240,6 +243,118 @@ func _scraps(n: int, speed: float, life: float, size: float, burn := Color.BLACK
 	q.material = s
 	p.draw_pass_1 = q
 	return p
+
+
+## Bits of something hard: thrown out, then straight down.
+func _bits(n: int, speed: float, life: float, size: Vector2, a: Color, b: Color, look: Dictionary) -> GPUParticles3D:
+	var p := _particles(n, life, 1.2 + speed * life * 0.7)
+	var m := _process_mat(80.0, speed * 0.15, speed, 15.0)
+	m.damping_min = 0.4
+	m.damping_max = 1.4
+	m.scale_min = 0.6
+	m.scale_max = 1.5
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.42
+	p.process_material = m
+	var q := QuadMesh.new()
+	q.size = size
+	var s := ShaderMaterial.new()
+	s.shader = load("res://src/shaders/shard.gdshader")
+	s.set_shader_parameter("color", a)
+	s.set_shader_parameter("color_b", b)
+	for k: String in look:
+		s.set_shader_parameter(k, look[k])
+	q.material = s
+	p.draw_pass_1 = q
+	return p
+
+
+var _shards: Array[ArrayMesh] = []
+
+## A few flat three and four cornered pieces of glass, big enough to lie on the floor.
+func shards() -> Array[ArrayMesh]:
+	if _shards.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11
+		for i in 6:
+			var g := Geo.new()
+			var pts: Array[Vector3] = []
+			var n := 3 + i % 2
+			for k in n:
+				var a := TAU * (k + rng.randf_range(-0.25, 0.25)) / n
+				var r := rng.randf_range(0.09, 0.24)
+				pts.append(Vector3(cos(a) * r, sin(a) * r, 0))
+			for k in range(1, n - 1):
+				var b := g.bin("glass_broken")
+				var at := b.v.size()
+				for q: Vector3 in [pts[0], pts[k], pts[k + 1]]:
+					g._vert(b, q, Vector3.BACK, Vector3.RIGHT, Vector2(q.x, q.y), Geo.CLEAN)
+				b.i.append_array([at, at + 2, at + 1])
+			var holder := Node3D.new()
+			var made := g.build(holder, 1, false)
+			_shards.append(made[0].mesh)
+			holder.free()
+	return _shards
+
+
+## A pane goes. xf: its middle, facing along z. size: how wide and high.
+func shatter(xf: Transform3D, size: Vector2, dir: Vector3) -> void:
+	var nx := clampi(int(round(size.x / 1.1)), 1, 3)
+	var ny := clampi(int(round(size.y / 1.1)), 1, 4)
+	var way := (dir.normalized() + Vector3.UP * 0.25).normalized()
+	for i in nx:
+		for j in ny:
+			burst("glass", xf * Vector3(size.x * ((i + 0.5) / nx - 0.5), size.y * ((j + 0.5) / ny - 0.5), 0), way, 1.25)
+	if _root == null or not is_instance_valid(_root) or _chunks.size() > CHUNKS - 10:
+		return
+	for i in clampi(int(size.x * size.y * 1.4), 3, 7):
+		var m := MeshInstance3D.new()
+		m.mesh = shards()[randi() % _shards.size()]
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.layers = 1 << 16
+		m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		hold(m, xf * Transform3D(Basis(Vector3.BACK, randf() * TAU), Vector3(randf_range(-0.42, 0.42) * size.x, randf_range(-0.45, 0.45) * size.y, 0)))
+		chunk(m, dir.normalized() * randf_range(0.6, 2.6) + Vector3(randf_range(-0.6, 0.6), randf_range(0.0, 1.0), randf_range(-0.6, 0.6)), 4.0, 11.0)
+
+
+## Give something loose a place in the world until it is thrown.
+func hold(n: Node3D, xf: Transform3D) -> void:
+	if _root == null or not is_instance_valid(_root):
+		return
+	_root.add_child(n)
+	n.global_transform = xf
+
+
+## Everything a model is made of, flying apart. d: a model whose children are the pieces, biggest first.
+func throw(d: Node3D, xf: Transform3D, from: Vector3, dir: Vector3, power: float, keep: float) -> void:
+	if _root == null or not is_instance_valid(_root):
+		d.free()
+		return
+	hold(d, xf)
+	var list := d.get_children()
+	# In a big mess only the large pieces are worth following.
+	var most := clampi(CHUNKS + 14 - _chunks.size(), mini(4, list.size()), list.size())
+	for i in most:
+		var p := list[i] as Node3D
+		var small := false
+		for mi: MeshInstance3D in _meshes(p):
+			var big := mi.mesh.get_aabb().size.length() * xf.basis.get_scale().x
+			small = big < 0.5
+			mi.layers = 1 << 16
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.visibility_range_end = clampf(big * 40.0, 18.0, 60.0)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var out := (p.global_position - from).normalized()
+		var v := dir.normalized() * power * randf_range(0.25, 0.8) + out * power * randf_range(0.15, 0.55) + Vector3.UP * power * randf_range(0.1, 0.4)
+		chunk(p, v, 1.2 + power * 0.5, keep)
+	d.queue_free()
+
+
+## Pieces asleep on something that has just gone.
+func stir(over: AABB) -> void:
+	for c in _chunks:
+		if is_instance_valid(c) and over.has_point(c.global_position):
+			c.sleeping = false
 
 
 func decal(name: String, pos: Vector3, normal: Vector3, size: float, twist := INF, glow := 0.0) -> void:

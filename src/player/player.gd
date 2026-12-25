@@ -73,7 +73,7 @@ var _env_t := 0.0
 
 func _ready() -> void:
 	collision_layer = Combat.PLAYER
-	collision_mask = Combat.WORLD | Combat.ENEMY
+	collision_mask = Combat.WORLD | Combat.ENEMY | Combat.FENCE
 	floor_max_angle = deg_to_rad(50)
 	floor_snap_length = 0.35
 	platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_ADD_VELOCITY

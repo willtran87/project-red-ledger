@@ -1,6 +1,6 @@
 extends RefCounted
 ## The way through each chapter, for the bot.
-##   go x y z | get PICKUP | use FLAG (a phone, paper or switch) | wait FLAG (and fight meanwhile) | fight | end
+##   go x y z | get PICKUP | use FLAG (a phone, paper or switch) | wait FLAG [x y z] (and fight meanwhile, or go and stand there) | fight | end
 const R := {
 	0: [["wait", "tube"], ["use", "notice"], ["go", 33, 0, 0], ["go", 52, 0, 2], ["wait", "blackout"], ["fight"], ["get", "staple_driver"], ["fight"], ["use", "answered"], ["go", 33, 0, 0], ["go", 14.5, 0, -1], ["get", "card_red"], ["fight"],
 		["go", 46, 0, 12], ["get", "twin_bore_riveter"], ["fight"], ["go", 27, 0, 24.5], ["wait", "sorting_clear"], ["go", 8, 0, 25], ["fight"], ["go", -1.5, 0, 22.5], ["end"]],
@@ -9,7 +9,7 @@ const R := {
 	2: [["use", "ray"], ["go", 14, 0, 0], ["go", 30, 0, 0], ["fight"], ["use", "aisle_a"], ["go", 38, 0, -10], ["fight"], ["go", 36, 0, -27], ["get", "plasma_copier"], ["fight"], ["use", "aisle_b"], ["go", 36, 0, -20], ["fight"], ["go", 32, 0, 0], ["go", 32, 0, 10], ["fight"],
 		["get", "card_cyan"], ["fight"], ["go", 36, 0, 20], ["wait", "aisle_clear"], ["go", 48, 0, 0], ["go", 62, 0, 3], ["wait", "reading_clear"], ["use", "iris_read"], ["use", "forgiven"], ["go", 92, 0, 0], ["end"]],
 	3: [["go", 14, 0, 0], ["fight"], ["go", 14, 0, -9], ["fight"], ["use", "released"], ["wait", "pool_clear"], ["go", 14, 0, 0], ["fight"], ["go", 14, 0, 8], ["fight"], ["go", 21, 0, 27], ["wait", "terrace_clear"], ["go", 36, 0, 14], ["wait", "legal_clear"], ["get", "card_yellow"],
-		["go", 38, 0, 0], ["fight"], ["go", 47.6, 0, 2.6], ["use", "told"], ["wait", "risen"], ["wait", "director_clear"], ["go", 63, 0, 0], ["end"]],
+		["go", 38, 0, 0], ["fight"], ["go", 47.6, 0, 2.6], ["use", "told"], ["wait", "risen", 52, 0, 0], ["wait", "director_clear"], ["go", 63, 0, 0], ["end"]],
 	4: [["go", 23, 0, 0], ["fight"], ["get", "binding_engine"], ["wait", "engine_clear"], ["go", 39, 4, -19.6], ["fight"], ["use", "left_gov"], ["go", 39, 0, 16], ["go", 39, -3, 25.4], ["fight"], ["use", "right_gov"], ["go", 52, 0, 0], ["fight"], ["go", 62, 0, 0], ["use", "told"],
 		["go", 92, 0, 0], ["wait", "gates_open"], ["deny"], ["use", "turned"], ["stamp", "paid"], ["end"]],
 }

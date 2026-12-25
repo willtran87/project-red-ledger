@@ -148,6 +148,13 @@ static func _glass(name: String, variant: String) -> Material:
 	if name == "glass_dirty":
 		m.albedo_color = Color(0.5, 0.52, 0.5, 0.55)
 		m.roughness = 0.38
+	elif name == "glass_broken":
+		# Cloudy, and caught by the light along its edges, or nobody would see it on the floor.
+		m.albedo_color = Color(0.74, 0.86, 0.84, 0.42)
+		m.roughness = 0.2
+		m.emission_enabled = true
+		m.emission = Color(0.55, 0.68, 0.68)
+		m.emission_energy_multiplier = 0.05
 	elif name == "glass_red":
 		m.albedo_color = Color(0.6, 0.02, 0.04, 0.45)
 		m.emission_enabled = true
@@ -170,6 +177,10 @@ static func dress(root: Node, variant := "") -> void:
 
 
 static var _models := {}
+
+static func has(path: String) -> bool:
+	return ResourceLoader.exists("res://assets/models/%s.glb" % path)
+
 
 ## A dressed copy of a model, or a plain box if it has not been made.
 static func model(path: String, variant := "") -> Node3D:

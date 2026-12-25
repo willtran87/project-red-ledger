@@ -77,6 +77,8 @@ func doing(dt: float) -> void:
 			if not h.is_empty():
 				Fx.burst("spark_red", end, h.normal, 0.8)
 				Fx.decal("scorch", end, h.normal, 0.5)
+				if h.collider is Breakable:
+					h.collider.hurt(3.0, {"by": self, "pos": end, "dir": dir, "kind": "burn", "force": 0.6})
 			for e: Node3D in Game.level.targets():
 				if e == self:
 					continue

@@ -77,7 +77,7 @@ func _ready() -> void:
 	top_hp = hp
 	pace = Game.rules().pace
 	collision_layer = Combat.ENEMY
-	collision_mask = Combat.WORLD | Combat.PLAYER
+	collision_mask = Combat.WORLD | Combat.PLAYER | Combat.FENCE
 	floor_max_angle = deg_to_rad(52)
 	floor_snap_length = 0.4
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING if flying > 0.0 else CharacterBody3D.MOTION_MODE_GROUNDED

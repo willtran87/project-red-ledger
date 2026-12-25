@@ -147,8 +147,8 @@ func furnish() -> void:
 	for q: Array in [[33.0, 26.8], [45.0, 26.6], [37.4, 29.6], [31.8, 21.8], [46.4, 21.6]]:
 		_pool("wax", q[0], q[1])
 	for q: Array in [[34.4, 31.2, 180], [43.4, 31.2, 180]]:
-		prop("wax", "suppression_cylinder", q[0], q[1], q[2])
-		prop("wax", "suppression_cylinder", q[0] + 0.6, q[1], q[2])
+		barrel("wax", q[0], q[1], "wax%d" % int(q[0]))
+		barrel("wax", q[0] + 0.6, q[1], "wax%db" % int(q[0]))
 	prop("wax", "bronze_mark", 39, 31.7, 180, {"up": 4.0, "solid": ""})
 	bulb("wax", 39, 26, 5.6, WAX, 3.0, 14.0, true)
 	switch_("wax", "control_panel", 30.2, 26.0, 90, "Release the right governor", "right_gov", {"up": 0.6, "point": 0.6, "out": 0.5, "solid": ""})
