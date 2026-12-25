@@ -12,6 +12,8 @@ var level := 1.0  ## what the building is giving it, 0 to 1
 var _t := randf() * 50.0
 var _now := 1.0
 var _spin: Node3D
+var _cap := 1.0  ## a broken one never gives more than this, but a room is never left black
+var broken := false
 
 ## Panel lights are the dearest thing on screen, and from across a room a plain spotlight
 ## looks the same. Past `near` metres each panel hands over to its twin.
@@ -36,8 +38,18 @@ static func _light(l: Light3D, col: Color, e: float, r: Builder.Room, shadow: bo
 	l.shadow_blur = 1.4
 
 
+## Shot out. to: how much of it is left, as long as the building has power.
+func damage(to: float) -> void:
+	if broken:
+		return
+	broken = true
+	_cap = to
+	set_energy(_now)
+
+
 func set_energy(k: float) -> void:
 	_now = k
+	k *= _cap
 	if light:
 		light.light_energy = energy * k * (1.0 - _far)
 		light.visible = k > 0.01 and _far < 0.99
@@ -45,7 +57,7 @@ func set_energy(k: float) -> void:
 		twin.light_energy = energy * TWIN * k * _far
 		twin.visible = k > 0.01 and _far > 0.01
 	if shell:
-		shell.set_instance_shader_parameter("power", k)
+		shell.set_instance_shader_parameter("power", k * (0.35 if broken else 1.0))
 
 
 func _process(dt: float) -> void:
@@ -61,7 +73,7 @@ func _process(dt: float) -> void:
 	var k := 1.0
 	match mode:
 		STEADY:
-			if absf(_now - level) < 0.001 and not moved:
+			if absf(_now - level) < 0.001 and not moved and not (broken and _cap > 0.0):
 				return
 		OFF:
 			k = 0.0
@@ -75,6 +87,9 @@ func _process(dt: float) -> void:
 			k = 0.55 + 0.45 * sin(_t * 2.2)
 		ALARM:
 			_spin.rotation.y += dt * 5.5
+	if broken:
+		var n := sin(_t * 29.0) * sin(_t * 5.1) * sin(_t * 1.3)
+		k *= 0.45 if n > 0.35 else 1.0
 	set_energy(k * level)
 
 

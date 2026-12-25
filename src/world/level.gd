@@ -19,6 +19,7 @@ var pickups: Array[Pickup] = []
 var usables: Array = []
 var anchors: Array = []
 var barrels: Array = []
+var breakables: Array[Breakable] = []  ## furniture, glass and the rest. Not targets: nothing should aim at a desk
 var extra_targets: Array = []  ## bosses that are not Enemy
 var zones: Array = []
 var lamps := {}  ## room id -> [Lamp]
@@ -60,6 +61,10 @@ var _regions: Array[RID] = []
 var _rebaking := false
 var _rebake_again := false
 var _rebake_for: Array = []
+var _crash: Array = []  ## what is about to break, and why
+var _crash_frame := -1
+var _ground_t := -1.0
+var _props := {}  ## room id -> [Node3D]
 
 static var _nav_cache := {}
 
@@ -104,12 +109,19 @@ func raise_up(progress: Callable) -> void:
 	player.yaw = start_yaw
 	add_child(player)
 	furnish()
+	_stack()
 	lap.call("furniture")
+	_pieces()
+	lap.call("pieces")
 	await progress.call(0.7)
 	await _bake()
 	lap.call("navigation")
 	await progress.call(0.9)
 	await get_tree().physics_frame
+	for i in 60:  # on a busy machine the map can take a moment longer
+		if _maps.values().all(func(m: RID) -> bool: return NavigationServer3D.map_get_iteration_id(m) > 0 and NavigationServer3D.map_get_closest_point(m, start_pos + Vector3.ONE) != Vector3.ZERO):
+			break
+		await get_tree().physics_frame
 	_see_rooms()
 	lap.call("visibility")
 	story()
@@ -211,7 +223,7 @@ func _probe() -> NavigationMesh:
 	probe.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	probe.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_EXPLICIT
 	probe.geometry_source_group_name = "navmesh"
-	probe.geometry_collision_mask = Combat.WORLD
+	probe.geometry_collision_mask = Combat.WORLD | Combat.FENCE
 	return probe
 
 
@@ -305,16 +317,19 @@ func _see_rooms() -> void:
 	var skip: Array[RID] = [player.get_rid()]
 	for d: Door in doors.values():
 		skip.append_array(d.rids())
+	# Glass, and anything else that may not be there later, hides nothing.
+	for k in breakables:
+		k.collision_layer = 0
 	var spots := {}
 	for r in b.order:
 		_pvs[r.id] = {r.id: true}
 		var list := []
 		var tries := 0
-		while list.size() < 26 and tries < 300:
+		while list.size() < 240 and tries < 2400:
 			tries += 1
 			var p := Vector2(rng.randf_range(r.aabb.position.x, r.aabb.end.x), rng.randf_range(r.aabb.position.y, r.aabb.end.y))
 			if Geometry2D.is_point_in_polygon(p, r.poly):
-				list.append(Vector3(p.x, r.y + minf(r.h - 0.3, [1.6, 0.4, r.h - 0.4, 2.2][list.size() % 4]), p.y))
+				list.append(Vector3(p.x, r.y + minf(r.h - 0.3, 1.6 if list.size() % 3 == 0 else rng.randf_range(0.3, r.h - 0.3)), p.y))
 		spots[r.id] = list
 	for i in b.order.size():
 		for j in range(i + 1, b.order.size()):
@@ -325,7 +340,7 @@ func _see_rooms() -> void:
 				if e.other == b.order[j] and (e.open or not e.holes.is_empty()):
 					touch = true
 			if not touch:
-				for k in 90:
+				for k in 900:  # a missed pair is a room that is not drawn while you look into it
 					var p: Vector3 = spots[a][rng.randi() % spots[a].size()]
 					var q: Vector3 = spots[c][rng.randi() % spots[c].size()]
 					if p.distance_to(q) > 95.0:
@@ -338,6 +353,8 @@ func _see_rooms() -> void:
 			if touch:
 				_pvs[a][c] = true
 				_pvs[c][a] = true
+	for k in breakables:
+		k.shown(k.there)
 
 
 func reveal(a: String, c: String) -> void:
@@ -401,21 +418,30 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 		n.scale = Vector3.ONE * opt.scale
 	r.node.add_child(n)
 	n.set_meta("prop", name)
-	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-		mi.layers = (1 << 16) if opt.get("live", false) else r.layer
-		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC if opt.get("live", false) else GeometryInstance3D.GI_MODE_STATIC
-		var big := mi.mesh.get_aabb().size.length()
-		mi.visibility_range_end = clampf(big * 45.0, 26.0, 140.0)
-		if big < 0.5 or opt.get("noshadow", false):
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fit(n, (1 << 16) if opt.get("live", false) else r.layer, opt.get("live", false), opt.get("noshadow", false))
+	if not _props.has(room):
+		_props[room] = []
+	_props[room].append(n)
 	var solid: Variant = opt.get("solid", "box")
-	if solid is String and solid == "":
+	var none: bool = solid is String and solid == ""
+	var frail: bool = Breakable.can(name) and not opt.get("steady", false)
+	if none and not frail:
 		_when(n, opt)
 		return n
-	var body := StaticBody3D.new()
-	body.collision_layer = Combat.WORLD
-	body.collision_mask = 0
-	body.set_meta("kind", opt.get("kind", "metal"))
+	var body: StaticBody3D
+	if frail:
+		body = Breakable.new()
+		body.setup(name, n, room)
+		body.clear_of_light()
+		if none:
+			body.lighten()
+		add_breakable(body, opt.get("id", "%s@%.1f,%.1f,%.1f/%d" % [name, x, z, opt.get("up", 0.0), roundi(deg)]))
+	else:
+		body = StaticBody3D.new()
+		body.collision_layer = Combat.WORLD
+		body.collision_mask = 0
+	if not frail or opt.has("kind"):
+		body.set_meta("kind", opt.get("kind", "metal"))
 	if solid is String and solid == "mesh":
 		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 			var key := mi.mesh.get_rid()
@@ -430,6 +456,8 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 				xf = (k as Node3D).transform * xf
 				k = k.get_parent()
 			cs.transform = xf
+		if frail:
+			body.box = bounds(n)
 	else:
 		var box: AABB
 		if solid is Array:
@@ -444,14 +472,28 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 		cs.shape = sh
 		cs.position = box.get_center()
 		body.add_child(cs)
+		if frail:
+			body.box = box
+			body.shape = cs
 		if box.size.y < 1.4:
 			body.set_meta("small", true)
-	if opt.get("nav", true):
+	if opt.get("nav", true) and not none:
 		body.add_to_group("navmesh")
 	n.add_child(body)
 	n.set_meta("body", body)
 	_when(n, opt)
 	return n
+
+
+## Which light a model takes, how far off it is still drawn, and whether it throws a shadow.
+static func fit(n: Node3D, layers: int, live := false, noshadow := false) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = layers
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC if live else GeometryInstance3D.GI_MODE_STATIC
+		var big := mi.mesh.get_aabb().size.length()
+		mi.visibility_range_end = clampf(big * 45.0, 26.0, 140.0)
+		if big < 0.5 or noshadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Things that are only there before or after something has happened.
@@ -466,9 +508,12 @@ func _when(n: Node3D, opt: Dictionary) -> void:
 static func show_thing(n: Node3D, yes: bool) -> void:
 	if not is_instance_valid(n):
 		return
-	n.visible = yes
+	n.visible = yes and not n.has_meta("gone")
 	for c: StaticBody3D in n.find_children("*", "StaticBody3D", true, false):
-		c.collision_layer = Combat.WORLD if yes else 0
+		if c is Breakable:
+			c.shown(yes)
+		else:
+			c.collision_layer = Combat.WORLD if yes else 0
 
 
 ## Stand something with its back to a wall. side: n, s, e or w. along: the other coordinate.
@@ -511,7 +556,18 @@ func troffer(room: String, x: float, z: float, col := Color("fff0dc"), e := 2.2,
 	var r: Builder.Room = b.rooms[room]
 	var l := lamp(room, Lamp.troffer(r, Vector3(x, r.y + r.h, z), col, e, opt.get("long", true), opt.get("turned", false), opt.get("shadow", true)))
 	l.mode = opt.get("mode", Lamp.STEADY)
+	_fitting(room, l, Vector3(1.24, 0.08, 0.64) if opt.get("long", true) else Vector3(0.64, 0.08, 0.64))
 	return l
+
+
+## Ceiling lights can be shot out. One that lit the room goes on doing so, badly.
+func _fitting(room: String, l: Lamp, size: Vector3) -> void:
+	var k := Breakable.new()
+	k.setup("fitting", l, room)
+	k.on_break = func(_n: int, _i: bool) -> void: l.damage(0.4 if l.light else 0.0)
+	k.fill(AABB(size * Vector3(-0.5, -1.0, -0.5), size))
+	add_breakable(k, "fitting@%.1f,%.1f" % [l.position.x, l.position.z])
+	l.add_child(k)
 
 
 ## A fitting that glows but lights nothing: cheap, for filling out a ceiling.
@@ -528,6 +584,7 @@ func dummy_troffer(room: String, x: float, z: float, turned := false, on := true
 	f.rect("lamp_white" if on else "lamp_dead", Vector3(-s.x * 0.46, -0.029, -s.z * 0.46), Vector3(s.x * 0.92, 0, 0), Vector3(0, 0, s.z * 0.92))
 	l.shell = f.build(l, r.layer, false)[0]
 	lamp(room, l)
+	_fitting(room, l, Vector3(s.x, 0.08, s.z))
 
 
 func bulb(room: String, x: float, z: float, up: float, col: Color, e: float, reach: float, shadow := false) -> Lamp:
@@ -674,7 +731,7 @@ func switch_(room: String, model: String, x: float, z: float, deg: float, prompt
 	s.flag = flag
 	s.id = uid("s")
 	s.opt = opt
-	var n := prop(room, model, x, z, deg, {"up": opt.get("up", 0.0), "live": true, "solid": opt.get("solid", "box"), "nav": opt.get("nav", true)})
+	var n := prop(room, model, x, z, deg, {"up": opt.get("up", 0.0), "live": true, "steady": true, "solid": opt.get("solid", "box"), "nav": opt.get("nav", true)})
 	n.add_child(s)
 	s.model = n
 	usables.append(s)
@@ -705,9 +762,10 @@ func paper(room: String, x: float, z: float, up: float, deg: float, doc: String,
 	return p
 
 
-func barrel(room: String, x: float, z: float) -> void:
+## name: for one added to a chapter that already has saves, so the rest keep the numbers they had.
+func barrel(room: String, x: float, z: float, name := "") -> void:
 	var k := Barrel.new()
-	k.id = uid("b")
+	k.id = name if name != "" else uid("b")
 	k.position = at(room, x, z)
 	k.rotation.y = randf() * TAU
 	add_child(k)
@@ -886,9 +944,90 @@ func _restore(d: Dictionary) -> void:
 	tally = d.tally.duplicate()  # last: replaying the flags counts people twice
 	objective = d.objective
 	player.unpack(d.player)
-	if not movers.is_empty():
+	for k in breakables:
+		k.recall(_dead)
+	if not movers.is_empty() or _ground_t >= 0.0:
+		_ground_t = -1.0
 		rebake()
 	player.stats = d.player.stats.duplicate()
+
+
+# ------------------------------------------------------------------ what breaks
+
+func add_breakable(k: Breakable, id: String) -> void:
+	k.id = id
+	breakables.append(k)
+
+
+## What stands on what. A lamp goes with its desk, and a desk with an engine on it is not going anywhere.
+func _stack() -> void:
+	for k in breakables:
+		if k.ends() != "gone" or k.lets_through() or k.what == "fitting":
+			continue
+		var a := k.whole_box()
+		var low := minf(0.2, a.size.y * 0.3)
+		var top := AABB(Vector3(a.position.x, a.end.y - low, a.position.z), Vector3(a.size.x, low + 0.22, a.size.z))
+		for n: Node3D in _props.get(k.in_room, []):
+			if n == k._model or not top.has_point(n.global_position):
+				continue
+			var body: Variant = n.get_meta("body") if n.has_meta("body") else null
+			if body is Breakable:
+				k.riders.append(body)
+			elif body:
+				k.pinned = true
+			else:
+				k.riders.append(n)
+
+
+## Everything this chapter could need in pieces, fetched now and not in the middle of a fight.
+func _pieces() -> void:
+	var seen := {}
+	for k in breakables:
+		if seen.has(k.what):
+			continue
+		seen[k.what] = true
+		if Mats.has(Breakable.FOLDER + k.what):
+			Mats.model(Breakable.FOLDER + k.what, "local").free()
+		for p: String in k.def.get("left", []):
+			if p != "":
+				Mats.model(p, "").free()
+		if k.ends() in ["falls", "crash"]:
+			Mats.model("props/" + k.what, "local").free()
+	Fx.shards()
+
+
+## It breaks in a moment. A few at a time, so a big blast rolls through a room and never stops the picture.
+func smash(k: Breakable, info: Dictionary) -> void:
+	if k.due or k.gone:
+		return
+	k.due = true
+	_crash.append([k, info])
+
+
+func ground_changed() -> void:
+	if _ground_t < 0.0:
+		_ground_t = 0.4
+
+
+func _tick_breaks(dt: float) -> void:
+	# Two for each picture, not for each step: a slow picture is made of several steps, and more work would make the next one slower still.
+	var fresh := Engine.get_process_frames() != _crash_frame
+	_crash_frame = Engine.get_process_frames()
+	for i in 2 if fresh else 0:
+		if _crash.is_empty():
+			break
+		var q: Array = _crash.pop_front()
+		if is_instance_valid(q[0]):
+			var k: Breakable = q[0]
+			k.give(q[1])
+			for o in breakables:
+				if o != k and o.id == k.id:
+					o.vanish()
+	if _ground_t >= 0.0:
+		_ground_t -= dt
+		if _ground_t < 0.0:
+			_ground_t = -1.0
+			rebake()
 
 
 func take(id: String) -> void:
@@ -1290,6 +1429,7 @@ func _physics_process(dt: float) -> void:
 	if not over:
 		tally.time += dt
 	_tick_arenas(dt)
+	_tick_breaks(dt)
 	var p := player.global_position
 	if not player.alive:
 		return

@@ -109,6 +109,10 @@ func _physics_process(dt: float) -> void:
 	var hit := Combat.ray(self, a, b, Combat.WORLD)
 	var stop := a.distance_to(b) if hit.is_empty() else a.distance_to(hit.position)
 	var dir := vel.normalized()
+	# Light things break as it goes by and do not stop it.
+	var brush := Combat.ray(self, a, a + dir * stop, Combat.SOFT)
+	if not brush.is_empty() and dmg > 0.0 and brush.collider.has_method("hurt"):
+		brush.collider.hurt(dmg, {"by": by, "pos": brush.position, "dir": dir, "normal": brush.normal, "kind": kind, "force": 3.0})
 	# Things that can be hurt are found by distance, not by physics: cheaper and more forgiving.
 	var best: Node3D = null
 	var best_d := stop

@@ -65,7 +65,8 @@ texture={
 3d_physics/layer_3="Enemies"
 3d_physics/layer_4="Pickups"
 3d_physics/layer_5="Debris"
-3d_physics/layer_6="Hitboxes"
+3d_physics/layer_6="Light things"
+3d_physics/layer_7="Fences"
 
 [physics]
 

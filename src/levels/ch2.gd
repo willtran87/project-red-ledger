@@ -193,9 +193,10 @@ func furnish() -> void:
 	prop("press", "vehicle_lift", 17.4, -26.0, 0, {"live": true, "solid": "mesh"})
 	prop("press", "car_sedan_wreck", 17.4, -26.0, 90, {"up": 1.85})
 	prop("press", "car_half", 24.0, -27.4, 90, {"up": 0.7})
-	prop("press", "crate_stack", 30.4, -19.6, 0)
-	prop("press", "crate_stack", 30.4, -18.4, 0)
-	prop("press", "crate_stack", 30.4, -18.4, 8, {"up": 0.91})
+	# The way up to the walkway. Someone has to be able to climb them.
+	prop("press", "crate_stack", 30.4, -19.6, 0, {"steady": true})
+	prop("press", "crate_stack", 30.4, -18.4, 0, {"steady": true})
+	prop("press", "crate_stack", 30.4, -18.4, 8, {"up": 0.91, "steady": true})
 	prop("press", "pallet_racking", 14.0, -20.6, 90)
 	prop("press", "generator", 28.8, -30.6, 0)
 	prop("press", "tool_chest", 20.0, -14.8, 180)

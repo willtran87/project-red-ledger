@@ -505,6 +505,7 @@ func _settle_everything() -> void:
 		var h := Combat.bullet(player, player.cam.global_position, player.aim(), 0.0, {"big": true})
 		Fx.tracer(m, h.end, Color(0.5, 0.95, 1.0), 0.3, 0.5)
 		Fx.explosion(h.end, 4.0, h.normal)
+		Combat.wreck(player, h.end + h.normal * 0.1, 4.0, 140.0)
 	landed.emit(true, true)
 
 
@@ -664,7 +665,7 @@ func _strike(killing: bool) -> void:
 		landed.emit(true, true)
 		return
 	var a := player.cam.global_position
-	var h := Combat.ray(player, a, a + player.aim() * 2.4, Combat.WORLD)
+	var h := Combat.ray(player, a, a + player.aim() * 2.4, Combat.WORLD | Combat.SOFT)
 	if not h.is_empty():
 		Sfx.play("stamp_hit", -3.0)
 		Fx.stamp_mark(h.position, h.normal, 0.85, approved)

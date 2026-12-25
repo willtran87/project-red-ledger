@@ -46,7 +46,7 @@ func plan() -> void:
 	})
 	for q: Array in [["lounge", "terrace", 8.6], ["lounge", "terrace", 19.4], ["legal", "terrace", 31.4], ["legal", "terrace", 40.8]]:
 		b.window(q[0], q[1], Vector2(q[2], 20), 5.0, 2.7, 0.5, {"frame": "brass_dark"})
-	b.window("board_e", "balcony", Vector2(80, 0), 8.0, 5.4, 0.5, {"frame": "brass_dark", "bars": 5})
+	b.window("board_e", "balcony", Vector2(80, 0), 8.0, 5.4, 0.5, {"frame": "brass_dark", "bars": 5, "opens": "rage"})
 
 	# The rim of the pit.
 	for q: Array in [[57.9, -5.1, 68.1, -4.98], [57.9, 4.98, 68.1, 5.1], [57.9, -5, 58.02, 5], [67.98, -5, 68.1, 5]]:
@@ -410,8 +410,23 @@ func _rage() -> void:
 	Sfx.ambience("storm", -4.0)
 	Sfx.play("thunder", 0.0)
 	dim(["board_n", "board_s"], 0.35, 0.4)
+	_blow_in()
 	for q: Array in [["officer", 77.0, -8.0], ["officer", 77.0, 8.0]]:
 		summon(q[0], Vector3(q[1], 0, q[2]))
+
+
+## The storm comes in through the big window, one pane after another.
+func _blow_in() -> void:
+	var i := 0
+	for k in breakables:
+		if k.get_meta("window", "") == "board_e-balcony":
+			after(0.12 + i * 0.09, func() -> void: smash(k, {"by": null, "dir": Vector3(-1.0, 0.1, 0.0), "kind": "blast"}))
+			i += 1
+	after(0.2, func() -> void:
+		Fx.jolt(player.global_position, 0.5)
+		Fx.flash(Vector3(76.5, 3.4, 0), Color("cfe2ff"), 14.0, 20.0, 0.5)  # lightning, and it shows the glass
+		for z: float in [-3.0, 0.0, 3.0]:
+			Fx.burst("paper_big", Vector3(78.0, 1.6, z), Vector3.LEFT, 1.6))
 
 
 func _vacant(instant: bool) -> void:

@@ -44,6 +44,8 @@ var rooms := {}
 var order: Array[Room] = []
 var links: Array = []
 var doors: Array = []
+var pillars: Array = []
+var _stumps := {}  ## made once for each size of pillar, while the chapter loads
 var occ_v := PackedVector3Array()
 var occ_i := PackedInt32Array()
 
@@ -62,6 +64,10 @@ func forget() -> void:
 	rooms.clear()
 	links.clear()
 	doors.clear()
+	pillars.clear()
+	for n: Node3D in _stumps.values():
+		n.free()
+	_stumps.clear()
 
 
 ## box: [x0, z0, x1, z1], or a list of points for anything else.
@@ -111,7 +117,8 @@ func door(a: String, b: String, at: Vector2, w := 1.6, h := 2.4, opt := {}) -> D
 	return d
 
 
-## An opening with glass in it.
+## An opening with glass in it. The glass breaks; nobody can climb through, and rails show it where the hole is tall enough to try.
+## opt.opens: a flag. Until then the glass holds, and after it the way through is clear.
 func window(a: String, b: String, at: Vector2, w: float, h: float, sill: float, opt := {}) -> Dictionary:
 	opt["window"] = true
 	opt["sill"] = sill
@@ -131,6 +138,8 @@ func build() -> void:
 		Dressing.ceiling(self, r)
 	for d: Dictionary in doors:
 		_tunnel(d)
+	for q: Dictionary in pillars:
+		_pillar(q)
 	for r in order:
 		r.geo.build(r.node, r.layer)
 		r.props.build(r.node, r.layer)
@@ -403,10 +412,81 @@ func _tunnel(d: Dictionary) -> void:
 	if d.opt.get("window", false):
 		var gm: String = d.opt.get("glass", "glass")
 		var bars: int = d.opt.get("bars", int(round(d.w / 1.4)))
-		g.rect(gm, c - u * hw, u * d.w, Vector3.UP * d.h)
-		g.col_box("glass", Transform3D(d.basis, c + Vector3.UP * d.h * 0.5), Vector3(d.w, d.h, 0.06))
 		for i in range(1, bars):
-			g.box(frame, Transform3D(d.basis, c - u * hw + u * (d.w * i / bars) + Vector3.UP * d.h * 0.5), Vector3(0.05, d.h, 0.07), 0.006)
+			g.box(frame, Transform3D(d.basis, c - u * hw + u * (d.w * i / bars) + Vector3.UP * d.h * 0.5), Vector3(0.05, d.h, 0.07), 0.006, kind)
+		if root is Level:
+			_glaze(d, r, gm, maxi(bars, 1))
+		else:
+			g.rect(gm, c - u * hw, u * d.w, Vector3.UP * d.h)
+			g.col_box("glass", Transform3D(d.basis, c + Vector3.UP * d.h * 0.5), Vector3(d.w, d.h, 0.06))
+
+
+## Each pane between the bars is its own piece of glass.
+func _glaze(d: Dictionary, r: Room, mat: String, n: int) -> void:
+	var lv: Level = root
+	var opens: String = d.opt.get("opens", "")
+	var w: float = d.w / n
+	var u: Vector3 = d.basis.x
+	for i in n:
+		var at: Vector3 = d.centre + u * (w * (i + 0.5) - d.w * 0.5) + Vector3.UP * d.h * 0.5
+		var holder := Node3D.new()
+		holder.transform = Transform3D(d.basis, at)
+		r.node.add_child(holder)
+		var g := Geo.new()
+		g.rect(mat, Vector3(-w * 0.5, -d.h * 0.5, 0), Vector3.RIGHT * w, Vector3.UP * d.h)
+		var pane := g.build(holder, r.layer, false)[0]
+		var k := Breakable.new()
+		k.setup("pane", holder, r.id)
+		k.need = opens
+		k.set_meta("window", d.a + "-" + d.b)
+		k.fill(AABB(Vector3(-w * 0.5, -d.h * 0.5, -0.03), Vector3(w, d.h, 0.06)))
+		lv.add_breakable(k, "pane@%.1f,%.1f,%.1f" % [at.x, at.z, at.y])
+		k.on_break = func(_n: int, _instant: bool) -> void:
+			pane.visible = false
+			_teeth(holder, r.layer, "glass_broken", w, d.h, hash(k.id))
+		holder.add_child(k)
+	var stop := StaticBody3D.new()
+	stop.collision_layer = Combat.FENCE
+	stop.collision_mask = 0
+	stop.transform = Transform3D(d.basis, d.centre + Vector3.UP * d.h * 0.5)
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(d.w, d.h, 0.12)
+	cs.shape = sh
+	stop.add_child(cs)
+	stop.add_to_group("navmesh")
+	r.node.add_child(stop)
+	if opens != "":
+		lv.on(opens, func(_i: bool) -> void:
+			stop.collision_layer = 0
+			stop.remove_from_group("navmesh")
+			lv.ground_changed())
+	elif d.h >= 1.75 and w >= 0.76:
+		var m := int(ceil(d.h / 0.62))
+		for i in range(1, m):
+			r.props.tube("steel", d.centre - u * d.w * 0.5 + Vector3.UP * (d.h * i / m) + d.basis.z * 0.05, u * d.w, 0.015, 8)
+
+
+## What is left in the frame.
+static func _teeth(holder: Node3D, layer: int, mat: String, w: float, h: float, seed_: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var g := Geo.new()
+	var b := g.bin(mat)
+	for q: Array in [[Vector3(-w, -h, 0), Vector3.RIGHT, w, Vector3.UP], [Vector3(w, -h, 0), Vector3.UP, h, Vector3.LEFT], [Vector3(w, h, 0), Vector3.LEFT, w, Vector3.DOWN], [Vector3(-w, h, 0), Vector3.DOWN, h, Vector3.RIGHT]]:
+		var at := 0.0
+		while at < q[2] - 0.05:
+			var wide := minf(rng.randf_range(0.12, 0.42), q[2] - at)
+			if rng.randf() < 0.8:
+				var o: Vector3 = q[0] * 0.5 + q[1] * at
+				var tip: Vector3 = o + q[1] * wide * rng.randf_range(0.1, 0.9) + q[3] * minf(rng.randf_range(0.04, 0.3), h * 0.3)
+				var k := b.v.size()
+				for p: Vector3 in [o, o + q[1] * wide, tip]:
+					g._vert(b, p, Vector3.BACK, Vector3.RIGHT, Vector2(p.x, -p.y), Geo.CLEAN)
+				b.i.append_array([k, k + 2, k + 1])
+			at += wide
+	if not b.v.is_empty():
+		g.build(holder, layer, false)
 
 
 func _occluders() -> void:
@@ -526,12 +606,87 @@ func catwalk(room_id: String, box: Array, y: float, rails := "nesw", mat := "gra
 
 
 func pillar(room_id: String, x: float, z: float, w: float, mat := "drywall", trim := "steel") -> void:
-	var r: Room = rooms[room_id]
-	r.props.box(mat, Transform3D(Basis(), Vector3(x, r.y + r.h * 0.5, z)), Vector3(w, r.h, w), 0.03, Mats.kind(mat))
-	if trim != "":
-		r.props.box(trim, Transform3D(Basis(), Vector3(x, r.y + 0.07, z)), Vector3(w + 0.04, 0.14, w + 0.04), 0.008)
-		if r.style in ["office", "lobby"]:
-			r.props.box("paint_red", Transform3D(Basis(), Vector3(x, r.y + 1.18, z)), Vector3(w + 0.02, 0.11, w + 0.02), 0.004)
+	pillars.append({"room": room_id, "x": x, "z": z, "w": w, "mat": mat, "trim": trim})
+
+
+## Shot at long enough it comes down to the steel in the middle, and that holds.
+func _pillar(q: Dictionary) -> void:
+	var r: Room = rooms[q.room]
+	var at := Vector3(q.x, r.y, q.z)
+	var w: float = q.w
+	var frail := root is Level
+	var holder := Node3D.new()
+	holder.position = at
+	r.node.add_child(holder)
+	var g := Geo.new()
+	g.box(q.mat, Transform3D(Basis(), Vector3(0, r.h * 0.5, 0)), Vector3(w, r.h, w), 0.03, "" if frail else Mats.kind(q.mat))
+	if r.style in ["office", "lobby"] and q.trim != "":
+		g.box("paint_red", Transform3D(Basis(), Vector3(0, 1.18, 0)), Vector3(w + 0.02, 0.11, w + 0.02), 0.004)
+	var whole := g.build(holder, r.layer)
+	if q.trim != "":
+		r.props.box(q.trim, Transform3D(Basis(), at + Vector3(0, 0.07, 0)), Vector3(w + 0.04, 0.14, w + 0.04), 0.008)
+	if not frail:
+		g.build_body(holder)
+		return
+	var k := Breakable.new()
+	k.setup("pillar", holder, q.room)
+	k.set_meta("kind", Mats.kind(q.mat))
+	k.fill(AABB(Vector3(-w * 0.5, 0, -w * 0.5), Vector3(w, r.h, w)))
+	for n in [1, 2]:
+		_stump(w, r.h, n, q.mat)
+	k.add_to_group("navmesh")
+	(root as Level).add_breakable(k, "pillar@%.1f,%.1f" % [q.x, q.z])
+	var worn: Array = [whole]
+	k.on_break = func(n: int, _instant: bool) -> void:
+		for mi: MeshInstance3D in worn[0]:
+			mi.visible = false
+		worn[0] = []
+		for src: MeshInstance3D in _stump(w, r.h, n, q.mat):
+			var mi: MeshInstance3D = src.duplicate()
+			mi.layers = r.layer
+			mi.rotation.y = PI * 0.5 * (hash(k.id) % 4)
+			holder.add_child(mi)
+			worn[0].append(mi)
+		var core := w * (0.72 if n == 1 else 0.42)
+		k.resize(AABB(Vector3(-core * 0.5, 0, -core * 0.5), Vector3(core, r.h, core)), w)
+	holder.add_child(k)
+
+
+## A pillar that has been through something: a broken end above and below, rough stuff round the middle, steel showing.
+func _stump(w: float, h: float, n: int, skin: String) -> Array:
+	var key := "%.2f %.2f %d %s" % [w, h, n, skin]
+	if _stumps.has(key):
+		return _stumps[key].get_children()
+	var holder := Node3D.new()
+	_stumps[key] = holder
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 40 + n
+	var g := Geo.new()
+	var core := w * (0.62 if n == 1 else 0.36)
+	var low := 0.55 if n == 1 else 0.3
+	g.box("concrete", Transform3D(Basis(), Vector3(0, h * 0.5, 0)), Vector3(core, h, core), 0.02)
+	for s: float in [-1.0, 1.0]:
+		for t: float in [-1.0, 1.0]:
+			g.tube("rust", Vector3(s, 0, t) * w * 0.33 + Vector3.UP * 0.05, Vector3(0, h - 0.1, 0), 0.013, 6)
+	# Hoops round the bars.
+	for i in int((h - low * 2.0) / 0.42):
+		var up := Vector3.UP * (low + 0.2 + i * 0.42 + rng.randf_range(-0.05, 0.05))
+		for q: Array in [[Vector3(-1, 0, -1), Vector3.RIGHT], [Vector3(1, 0, -1), Vector3.BACK], [Vector3(1, 0, 1), Vector3.LEFT], [Vector3(-1, 0, 1), Vector3.FORWARD]]:
+			g.tube("rust", q[0] * w * 0.33 + up, q[1] * w * 0.66, 0.008, 5)
+	for y: float in [low * 0.5, h - low * 0.5]:
+		g.box(skin, Transform3D(Basis(), Vector3(0, y, 0)), Vector3(w, low, w), 0.02)
+	# Broken lumps, thick near the ends and thinner towards the middle.
+	var y := low
+	while y < h - low:
+		var mid := 1.0 - absf(y / h - 0.5) * 2.0
+		for i in 3 if n == 1 else 2:
+			var s := w * rng.randf_range(0.3, 0.62) * (1.0 - mid * (0.35 if n == 1 else 0.5))
+			var a := rng.randf() * TAU
+			var off := Vector3(cos(a), 0, sin(a)) * maxf(w * 0.5 - s * 0.55, 0.0) * rng.randf_range(0.3, 0.9) * (1.0 if n == 1 else 0.4)
+			var bs := Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5)))
+			g.box("concrete" if rng.randf() < 0.75 else skin, Transform3D(bs, off + Vector3.UP * y), Vector3(s, s * rng.randf_range(0.6, 1.1), s), 0.015)
+		y += w * rng.randf_range(0.2, 0.34)
+	return g.build(holder)
 
 
 func pipe(room_id: String, pts: Array, rad: float, mat := "steel") -> void:

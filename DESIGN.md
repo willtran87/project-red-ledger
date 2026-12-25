@@ -105,6 +105,25 @@ Enemies hurt each other, and hold grudges about it.
 | **Plasma Copier** | Stream of toner plasma | Flash: a scan that stuns everything in front of you |
 | **Binding Engine** | The room is settled | |
 
+## What breaks
+
+Nearly everything in a room that is not the room. `Breakable.TABLE` in `src/world/breakable.gd` lists it all, with how much each takes.
+
+| | |
+| --- | --- |
+| **Goes to pieces** | Desks, chairs, cabinets, sofas, copiers, crates, plants, partitions, window panes, light fittings |
+| **Leaves something standing** | Pillars and marble columns wear down in two steps, and the cover gets thinner each time. Shelving and racking empties: shots pass, people do not. Card catalogues, pigeonholes and paper columns end as wrecks |
+| **Falls** | Pictures and clocks off the wall. Chandeliers onto whoever is under them |
+
+- It breaks for everyone. Enemy fire, blasts and the Denial Officer's beam do it too, so no cover lasts for ever.
+- It never pays. No health or ammunition comes out of furniture, or the right way to play would be to break every chair.
+- It stays broken, through checkpoints and loading.
+- It never strands you. Anything with a phone, a document or a pickup on it holds until that is dealt with, crates you need to climb do not break, and a window you could climb out of has rails behind the glass.
+- It leaves no shadow behind. Bounced light is worked out once and does not notice a desk going, so furniture that can go is never counted in it.
+- The boardroom window holds until the Regional Director loses his temper.
+
+To add something: put a line in `TABLE`, a recipe in `art/breakage.py` that cuts its model into pieces, and run `test/breaks.tscn`. Pass `"steady": true` to `prop()` for one that must stay.
+
 ## Look
 
 *Catastrophe modernism.* Clean corporate rooms, one accent colour, good lighting, all of it being invaded by wet paper, black toner, red wax and brass. Red means something every time: danger, credentials, ink. It is never wallpaper until the last chapter, when it is.

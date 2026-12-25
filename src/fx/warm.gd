@@ -57,6 +57,31 @@ static func run(level: Level, frames := 6) -> void:
 	for n in level.get_children():
 		if not n in had:
 			strays.append(n)
+	# Whatever breaks in this chapter: its pieces, what is left standing, and loose glass. Small and close together.
+	var bits: Array[Node3D] = []
+	var seen := {}
+	for k in level.breakables:
+		if seen.has(k.what):
+			continue
+		seen[k.what] = true
+		var of: Array = [Breakable.FOLDER + k.what] if Mats.has(Breakable.FOLDER + k.what) else []
+		of.append_array((k.def.get("left", []) as Array).filter(func(q: String) -> bool: return q != ""))
+		for path: String in of:
+			bits.append(Mats.model(path, "local"))
+	for m in Fx.shards():
+		var one := MeshInstance3D.new()
+		one.mesh = m
+		bits.append(one)
+	for holder: Node3D in level.b._stumps.values():
+		bits.append(holder.duplicate())
+	i = 0
+	for n in bits:
+		root.add_child(n)
+		n.scale = Vector3.ONE * 0.16
+		n.global_position = put.call(-2.2 + (i % 12) * 0.4, -0.9 + (i / 12) * 0.5, 3.4)
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+			mi.layers = 1 << 16
+		i += 1
 	for k in frames:
 		await tree.process_frame
 	for n in strays:
