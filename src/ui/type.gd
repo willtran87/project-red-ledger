@@ -11,7 +11,7 @@ static var _f := {}
 
 
 static func face(weight := 400, mono := false, track := 0) -> Font:
-	var k := "%d%s%d" % [weight, mono, track]
+	var k := weight * 1000 + track * 2 + int(mono)  # asked for ten times a frame
 	if not _f.has(k):
 		var v := FontVariation.new()
 		v.base_font = load("res://assets/fonts/%s.woff2" % ("DejaVuSansMono" if mono else "Inter"))

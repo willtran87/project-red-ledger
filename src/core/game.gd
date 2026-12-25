@@ -213,7 +213,13 @@ func _scale_render() -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if metal else Viewport.SCALING_3D_MODE_FSR2
 	vp.scaling_3d_scale = k
 	vp.fsr_sharpness = 0.3
-	vp.positional_shadow_atlas_size = [2048, 4096, 4096, 8192][settings.quality]
+	# Every lamp near you needs a place in one big picture of shadows, and a bare bulb needs two. When the
+	# large places run out, lamps are moved about and drawn again on every frame, though nothing has changed.
+	# So: forty-eight places of 1024 instead of eight. At the top setting the large ones are larger still.
+	var most: bool = settings.quality == 3
+	vp.positional_shadow_atlas_size = 2048 if settings.quality == 0 else 8192
+	vp.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4 if most else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
+	vp.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4 if most else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
 	RenderingServer.positional_soft_shadow_filter_set_quality((1 if lean and settings.hold_60 else [1, 1, 2, 3][settings.quality]) as RenderingServer.ShadowQuality)
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 

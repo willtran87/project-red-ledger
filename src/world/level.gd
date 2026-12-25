@@ -1176,7 +1176,10 @@ func targets() -> Array:
 		for k: Node3D in barrels:
 			if is_instance_valid(k):
 				_targets.append(k)
-	return _targets.filter(func(e: Variant) -> bool: return is_instance_valid(e))
+	for e: Variant in _targets:
+		if not is_instance_valid(e):
+			return _targets.filter(func(q: Variant) -> bool: return is_instance_valid(q))
+	return _targets
 
 
 func nearest_to_aim(from: Vector3, dir: Vector3, deg: float, reach: float) -> Node3D:
@@ -1416,6 +1419,7 @@ func storm(room: String, opt := {}) -> void:
 	s.distance_fade_max_distance = 5.0
 	q.material = s
 	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # see-through, so it never did, but every lamp it fell past kept looking
 	p.position = Vector3(r.aabb.get_center().x, r.y + r.h, r.aabb.get_center().y)
 	p.visibility_aabb = AABB(Vector3(-r.aabb.size.x * 0.5, -r.h, -r.aabb.size.y * 0.5), Vector3(r.aabb.size.x, r.h, r.aabb.size.y))
 	r.node.add_child(p)
@@ -1423,6 +1427,7 @@ func storm(room: String, opt := {}) -> void:
 	l.light_color = Color("a9c6ff")
 	l.omni_range = 40.0
 	l.light_energy = 0.0
+	l.visible = false  # only there for the flash: a dark light still draws all its shadows, every frame
 	l.shadow_enabled = opt.get("shadow", true)
 	l.position = Vector3(r.aabb.get_center().x, r.y + r.h - 0.5, r.aabb.get_center().y)
 	r.node.add_child(l)
@@ -1435,6 +1440,7 @@ func _tick_storms(dt: float) -> void:
 		if s.t <= 0.0:
 			s.t = randf_range(7.0, 19.0)
 			s.f = 0.0
+			s.l.visible = true
 			after(randf_range(0.5, 1.6), func() -> void: Sfx.play("thunder", -9.0, 1.0, 0.1))
 		if s.f >= 0.0:
 			s.f += dt
@@ -1443,6 +1449,7 @@ func _tick_storms(dt: float) -> void:
 			if k > 0.9:
 				s.f = -1.0
 				s.l.light_energy = 0.0
+				s.l.visible = false
 
 
 func complete() -> void:
@@ -1471,7 +1478,12 @@ func _physics_process(dt: float) -> void:
 		if _fired.has(z.id):
 			continue
 		if z.has("ink"):
-			if z.pos.distance_to(p) < z.near and in_sight(b.room_at(z.pos).id if b.room_at(z.pos) else _room_now):
+			if z.pos.distance_to(p) >= z.near:
+				continue
+			if not z.has("room"):
+				var in_: Builder.Room = b.room_at(z.pos)
+				z["room"] = in_.id if in_ else ""
+			if in_sight(z.room if z.room != "" else _room_now):
 				_fired[z.id] = true
 				z.fn.call(false)
 			continue
@@ -1481,11 +1493,12 @@ func _physics_process(dt: float) -> void:
 				do(z.fn)
 			else:
 				z.fn.call()
+	var reach := p + Vector3.UP * 0.4
 	for i in range(pickups.size() - 1, -1, -1):
 		var k := pickups[i]
 		if not is_instance_valid(k):
 			pickups.remove_at(i)
-		elif k.global_position.distance_squared_to(p + Vector3.UP * 0.4) < 1.7 and k.collect(player):
+		elif k.global_position.distance_squared_to(reach) < 1.7 and k.collect(player):
 			_taken[k.id] = true
 			pickups.remove_at(i)
 

@@ -22,6 +22,7 @@ var opt := {}
 var _spin: Node3D
 var _t := randf() * 6.0
 var _weapon := false
+var _lift := 0.0
 
 
 func counts() -> bool:
@@ -30,6 +31,9 @@ func counts() -> bool:
 
 func _ready() -> void:
 	_weapon = Arsenal.DEFS.has(what)
+	_lift = 0.35 if what.begins_with("card") else 0.0
+	# Only the ones worth showing off turn round.
+	set_process(_weapon or what.begins_with("card") or what in ["emergency_reserve", "binder", "rapid_authority", "goodwill_token"])
 	if opt.has("need"):
 		visible = false
 		Game.level.on(opt.need, func(_i: bool) -> void:
@@ -72,10 +76,8 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	var showy := _weapon or what.begins_with("card") or what in ["emergency_reserve", "binder", "rapid_authority", "goodwill_token"]
-	if showy:
-		_spin.rotation.y += dt * 1.3
-		_spin.position.y = 0.12 + 0.05 * sin(_t * 2.0) + (0.35 if what.begins_with("card") else 0.0)
+	_spin.rotation.y += dt * 1.3
+	_spin.position.y = 0.12 + 0.05 * sin(_t * 2.0) + _lift
 
 
 func collect(p: Player) -> bool:

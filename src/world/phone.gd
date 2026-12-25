@@ -90,4 +90,10 @@ func _process(dt: float) -> void:
 	_light.visible = on and fmod(_t, 0.16) < 0.09
 	_light.light_energy = 2.4
 	if _hand:
-		_hand.transform = _rest.translated(Vector3(randf_range(-1, 1), randf_range(0, 1), 0) * 0.003) if on else _rest
+		var shake := Vector3(randf_range(-1, 1), randf_range(0, 1), 0) * 0.003 if on else Vector3.ZERO
+		# From across a room three millimetres is less than a dot on the screen, but the lamps round it would still
+		# draw all their shadows again for it.
+		var cam := get_viewport().get_camera_3d()
+		if cam and cam.global_position.distance_squared_to(global_position) > 144.0:
+			shake = Vector3.ZERO
+		_hand.transform = _rest.translated(shake)

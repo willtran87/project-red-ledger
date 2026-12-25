@@ -122,11 +122,15 @@ void fragment() {
 	ao = 1.0;
 #endif
 
+	// Only for things that can burn away. Merely being able to discard makes a surface run all of
+	// this again for every depth and shadow pass, so walls, floors and furniture do without.
+#ifdef GONE
 	if (dissolve > 0.0) {
 		float d = mid.r * 0.6 + texture(noise_tex, p * 2.1).r * 0.4;
 		if (d < dissolve * 1.15 - 0.05) { discard; }
 		emi += vec3(1.0, 0.18, 0.05) * smoothstep(dissolve * 1.15 + 0.05, dissolve * 1.15 - 0.05, d) * 6.0;
 	}
+#endif
 
 	ALBEDO = col;
 	METALLIC = metal;

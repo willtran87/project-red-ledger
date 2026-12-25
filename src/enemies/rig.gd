@@ -11,6 +11,7 @@ var _want := {}
 var _off := {}
 var _off_want := {}
 var _size := {}
+var _fresh := {}  ## parts that were put somewhere directly and have not been drawn there yet
 
 
 func _init(model: Node3D) -> void:
@@ -43,13 +44,16 @@ func shift(n: String, v: Vector3) -> void:
 
 
 func size(n: String, k: float) -> void:
-	_size[n] = k
+	if _size.get(n) != k:
+		_size[n] = k
+		_fresh[n] = true
 
 
 ## Straight there, no easing.
 func set_now(n: String, x := 0.0, y := 0.0, z := 0.0) -> void:
 	_want[n] = Vector3(x, y, z)
 	_cur[n] = Vector3(x, y, z)
+	_fresh[n] = true
 
 
 func spot(n: String) -> Vector3:
@@ -61,15 +65,20 @@ func apply(dt: float) -> void:
 	for n: String in _want:
 		if not parts.has(n):
 			continue
-		var c: Vector3 = (_cur.get(n, Vector3.ZERO) as Vector3).lerp(_want[n], k)
+		var c0: Vector3 = _cur.get(n, Vector3.ZERO)
+		var o0: Vector3 = _off.get(n, Vector3.ZERO)
+		var c := c0.lerp(_want[n], k)
+		var o := o0.lerp(_off_want.get(n, Vector3.ZERO), k)
+		if c == c0 and o == o0 and not _fresh.has(n):
+			continue  # it has settled. Most of somebody standing still has
 		_cur[n] = c
-		var o: Vector3 = (_off.get(n, Vector3.ZERO) as Vector3).lerp(_off_want.get(n, Vector3.ZERO), k)
 		_off[n] = o
 		var r: Transform3D = rest[n]
 		var b := Basis.from_euler(c)
 		if _size.has(n):
 			b = b.scaled(Vector3.ONE * _size[n])
 		parts[n].transform = Transform3D(r.basis * b, r.origin + o)
+		_fresh.erase(n)
 
 
 func param(name: String, v: Variant) -> void:

@@ -133,14 +133,15 @@ func _process(dt: float) -> void:
 			_cap.clear()
 	if _boss and is_instance_valid(_boss):
 		_boss_shown = lerpf(_boss_shown, _boss.hp / _boss.top_hp, minf(1.0, dt * 7.0))
-	var m: ShaderMaterial = _veil.material
-	m.set_shader_parameter("hurt", _hurt * Game.settings.flash)
-	m.set_shader_parameter("low", _low * (0.75 + 0.25 * sin(Game.clock * 6.0)) * Game.settings.flash)
-	m.set_shader_parameter("bound", clampf(p.bound, 0.0, 1.0))
-	m.set_shader_parameter("rapid", clampf(p.rapid, 0.0, 1.0))
-	m.set_shader_parameter("dead", 0.0 if p.alive else 1.0)
 	# It covers every pixel of the screen, so it is only there when there is something to see.
 	_veil.visible = _hurt > 0.002 or _low > 0.002 or p.bound > 0.0 or p.rapid > 0.0 or not p.alive
+	if _veil.visible:
+		var m: ShaderMaterial = _veil.material
+		m.set_shader_parameter("hurt", _hurt * Game.settings.flash)
+		m.set_shader_parameter("low", _low * (0.75 + 0.25 * sin(Game.clock * 6.0)) * Game.settings.flash)
+		m.set_shader_parameter("bound", clampf(p.bound, 0.0, 1.0))
+		m.set_shader_parameter("rapid", clampf(p.rapid, 0.0, 1.0))
+		m.set_shader_parameter("dead", 0.0 if p.alive else 1.0)
 	queue_redraw()
 
 

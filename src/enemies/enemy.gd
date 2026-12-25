@@ -38,6 +38,9 @@ var face_to := Vector3.ZERO  ## what it wants to look at
 var facing := 0.0
 var sees := false
 var last_seen := Vector3.ZERO
+var _room := ""
+var _posed := false
+var _missed := false
 var phase := randf() * TAU  ## walk cycle
 var pace := 1.0
 var stride := 1.0
@@ -364,12 +367,14 @@ func circle(near: float, far: float, k := 1.0) -> void:
 
 func _go(dt: float) -> void:
 	var v := move
+	var here := global_position
 	for o: Enemy in Game.level.enemies:
-		if o != self and not o.dead():
-			var d := global_position - o.global_position
-			if absf(d.y) < 2.0:
+		if o != self and o.state != DEAD:
+			var d := here - o.global_position
+			var gap := radius + o.radius + 0.15
+			# Everybody asks this about everybody, so most have to be ruled out in one look.
+			if absf(d.x) < gap and absf(d.z) < gap and absf(d.y) < 2.0:
 				d.y = 0.0
-				var gap := radius + o.radius + 0.15
 				var l := d.length()
 				if l < gap and l > 0.001:
 					v += d / l * (gap - l) * 7.0
@@ -424,12 +429,20 @@ func _go(dt: float) -> void:
 
 
 func _dress(dt: float) -> void:
-	var cam := get_viewport().get_camera_3d()
-	var far := cam != null and cam.global_position.distance_to(global_position) > 60.0
-	if far and state == SLEEP:
-		return
+	if state == SLEEP:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null and cam.global_position.distance_to(global_position) > 60.0:
+			return
+		# Asleep in a room that is not being drawn: nobody can see the swaying. Once is enough, to be standing right.
+		if _posed and _unseen():
+			_missed = true
+			return
+	_posed = true
 	rig.rotation.y = facing
 	pose(dt)
+	if _missed:
+		_missed = false
+		rig.apply(10.0)  # straight to where the swaying would have got to
 	if state == FALTER:
 		var p := 0.55 + 0.45 * sin(t * 14.0)
 		set_glow(Color(1.0, 0.72, 0.25), 0.5 + 1.5 * p)
@@ -441,6 +454,14 @@ func _dress(dt: float) -> void:
 	if flash > 0.0 or _glow != flash:
 		_glow = flash
 		rig.param("hit_flash", flash * 0.55)
+
+
+## Asleep in a room that is not being drawn. It does not walk in its sleep, so the room is only looked up once.
+func _unseen() -> bool:
+	if _room == "":
+		var r: Builder.Room = Game.level.b.room_at(global_position)
+		_room = r.id if r else "-"
+	return _room != "-" and not Game.level.in_sight(_room)
 
 
 func set_glow(c: Color, k: float) -> void:

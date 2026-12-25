@@ -17,6 +17,7 @@ var _ring_i := 0
 var _lights: Array = []
 var _light_i := 0
 var _chunks: Array[RigidBody3D] = []
+var _busy := 0.0  ## seconds until the last streak, ring or flash has gone
 var _tex := {}
 var _root: Node3D
 var shake := 0.0  ## read by the camera
@@ -450,6 +451,7 @@ func tracer(a: Vector3, b: Vector3, col := Color(1.0, 0.85, 0.6), width := 0.03,
 	t.w = width
 	t.t = 0.0
 	t.life = life
+	_busy = maxf(_busy, life)
 	t.m.visible = true
 	t.m.set_instance_shader_parameter("tone", col)
 	_aim_tracer(t)
@@ -475,6 +477,7 @@ func ring(pos: Vector3, normal: Vector3, radius: float, col := Color(1, 0.75, 0.
 	r.r = radius
 	r.t = 0.0
 	r.life = life
+	_busy = maxf(_busy, life)
 	r.m.visible = true
 	r.m.set_instance_shader_parameter("tone", col)
 	var b := _facing(normal)
@@ -493,6 +496,7 @@ func flash(pos: Vector3, col: Color, energy: float, radius: float, life: float) 
 	l.e = energy
 	l.t = 0.0
 	l.life = life
+	_busy = maxf(_busy, life)
 	l.l.light_energy = energy
 	l.l.visible = true
 
@@ -576,6 +580,27 @@ func _process(dt: float) -> void:
 	shake = maxf(shake - dt * 2.2 * maxf(shake, 0.35), 0.0)
 	if _root == null or not is_instance_valid(_root):
 		return
+	# Nothing in the air: most of the time, and no reason to ask seventy things whether they are there.
+	if _busy > -0.1:
+		_busy -= dt
+		_fade(dt)
+	for i in range(_chunks.size() - 1, -1, -1):
+		var c := _chunks[i]
+		if not is_instance_valid(c):
+			_chunks.remove_at(i)
+			continue
+		var left: float = c.get_meta("die") - dt
+		c.set_meta("die", left)
+		if left < 1.0:
+			for mi: MeshInstance3D in _meshes(c):
+				mi.set_instance_shader_parameter("dissolve", clampf(1.0 - left, 0.0, 1.0))
+		if left <= 0.0:
+			_chunks.remove_at(i)
+			c.queue_free()
+
+
+## Streaks, rings and flashes, on their way out.
+func _fade(dt: float) -> void:
 	for t: Dictionary in _tracers:
 		if t.m.visible:
 			t.t += dt
@@ -602,16 +627,3 @@ func _process(dt: float) -> void:
 				l.l.visible = false
 			else:
 				l.l.light_energy = l.e * (1.0 - k) * (1.0 - k)
-	for i in range(_chunks.size() - 1, -1, -1):
-		var c := _chunks[i]
-		if not is_instance_valid(c):
-			_chunks.remove_at(i)
-			continue
-		var left: float = c.get_meta("die") - dt
-		c.set_meta("die", left)
-		if left < 1.0:
-			for mi: MeshInstance3D in _meshes(c):
-				mi.set_instance_shader_parameter("dissolve", clampf(1.0 - left, 0.0, 1.0))
-		if left <= 0.0:
-			_chunks.remove_at(i)
-			c.queue_free()
