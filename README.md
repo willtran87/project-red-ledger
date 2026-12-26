@@ -6,6 +6,14 @@ Five chapters, six weapons, nine kinds of staff, and one claim you closed in fou
 
 A ground-up remake of [Red Ledger](https://github.com/willtran87/red-ledger). None of the original's code or art is used.
 
+## Screenshots
+
+![Red Ledger HD title screen](docs/screenshots/title.jpg)
+
+| Recoveries — Stagger & Deny | Executive Hall — Toner Cannon |
+| :---: | :---: |
+| ![First-person combat in Recoveries](docs/screenshots/recoveries_combat.jpg) | ![Executive Hall firefight with the Toner Cannon](docs/screenshots/executive_hall.jpg) |
+
 ## Play
 
 Open `build/Red Ledger HD.app`. It needs nothing else installed. `build/` is not in git, so after a fresh clone, make it first (below).
