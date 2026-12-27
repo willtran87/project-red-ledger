@@ -61,7 +61,7 @@ jobs:
           rm -f /tmp/godot_templates.tpz
           ls -lh "$GODOT_CACHE" "$TPL_DIR"
 
-      - name: Build multi-threaded WebGL 2 export
+      - name: Build WebGL 2 export
         run: |
           set -euo pipefail
           python3 tools/export_web.py \

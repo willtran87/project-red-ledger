@@ -241,6 +241,7 @@ func _scale_render() -> void:
 	vp.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4 if most else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
 	var sfq: int = [1, 1, 1, 2][settings.quality] if compat else (1 if lean and settings.hold_60 else [1, 1, 2, 3][settings.quality])
 	RenderingServer.positional_soft_shadow_filter_set_quality(sfq as RenderingServer.ShadowQuality)
+	RenderingServer.directional_soft_shadow_filter_set_quality(sfq as RenderingServer.ShadowQuality)
 	if not is_web():
 		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 

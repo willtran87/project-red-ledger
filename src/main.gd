@@ -104,8 +104,6 @@ func play(ch: int) -> void:
 	menu.clear()
 	hud.visible = true
 	busy = false
-	if Game.is_web():
-		Warm.trickle_web(level)
 	if Game.resume.is_empty() or Game.resume.get("chapter") != ch:
 		level.save_here()
 	if Game.is_web() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
