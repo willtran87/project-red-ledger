@@ -17,9 +17,12 @@ var _fresh := {}  ## parts that were put somewhere directly and have not been dr
 func _init(model: Node3D) -> void:
 	add_child(model)
 	_collect(model)
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mi.layers = 1 << 16
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		if compat and mi.mesh and mi.mesh.get_aabb().size.length() < 0.55:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		meshes.append(mi)
 
 

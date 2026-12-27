@@ -175,7 +175,11 @@ func _physics_process(dt: float) -> void:
 	recoil = maxf(recoil - dt * 5.0, 0.0)
 	grudge -= dt
 	_think -= dt
-	if _think <= 0.0:
+	if state == SLEEP and _posed and _unseen():
+		if is_on_floor():
+			_dress(dt)
+			return
+	elif _think <= 0.0:
 		_think = 0.13 + randf() * 0.05
 		_look()
 	if state != SLEEP and (not is_instance_valid(target) or target != Game.player and (grudge <= 0.0 or (target is Enemy and target.dead()))):
@@ -283,6 +287,7 @@ func _look() -> void:
 func wake(loud := true) -> void:
 	if state != SLEEP or (need != "" and not Game.level.done(need)):
 		return
+	visible = true
 	to(HUNT)
 	cool = randf_range(0.35, 1.1)
 	if loud:
@@ -291,6 +296,7 @@ func wake(loud := true) -> void:
 
 
 func arrive() -> void:
+	visible = true
 	state = ARRIVE
 	t = 0.0
 	rig.param("dissolve", 1.0)

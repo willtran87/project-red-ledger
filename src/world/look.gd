@@ -47,7 +47,7 @@ static func environment(o := {}) -> WorldEnvironment:
 		e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 		e.fog_light_color = o.get("fog_color", Color("cfd6de")) * 0.25
 		e.fog_density = o.get("fog", 0.012) * 0.6
-	e.glow_enabled = true
+	e.glow_enabled = (Game.settings.quality >= 2) if compat else true
 	e.glow_normalized = false
 	e.glow_intensity = 0.55
 	e.glow_strength = 0.95

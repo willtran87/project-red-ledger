@@ -14,7 +14,7 @@ func _ready() -> void:
 		n = Node3D.new()
 		var g := Geo.new()
 		g.box("plastic_dark", Transform3D(Basis(), Vector3(0, 0.006, 0)), Vector3(0.24, 0.012, 0.33), 0.003)
-		g.box("paper", Transform3D(Basis(Vector3.UP, 0.04), Vector3(0, 0.014, 0.008)), Vector3(0.21, 0.004, 0.29), 0.0)
+		g.box("paper", Transform3D(Basis(Vector3.UP, 0.04), Vector3(0, 0.0165, 0.008)), Vector3(0.21, 0.004, 0.29), 0.0)
 		g.box("chrome", Transform3D(Basis(), Vector3(0, 0.02, -0.15)), Vector3(0.1, 0.014, 0.03), 0.004)
 		g.build(n, 1 << 16, false)
 		var t := Label3D.new()
@@ -25,7 +25,7 @@ func _ready() -> void:
 		t.modulate = Color(0.1, 0.1, 0.12)
 		t.shaded = true
 		t.rotation.x = -PI * 0.5
-		t.position = Vector3(0, 0.018, 0.0)
+		t.position = Vector3(0, 0.022, 0.0)
 		t.layers = 1 << 16
 		n.add_child(t)
 	add_child(n)

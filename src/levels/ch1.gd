@@ -119,7 +119,7 @@ func furnish() -> void:
 
 	# Your office.
 	prop("office", "desk", 3.2, 1.35, 0)
-	prop("office", "desk_clutter_a", 3.2, 1.35, 0, {"up": 0.75, "solid": ""})
+	prop("office", "desk_clutter_a", 3.2, 1.35, 0, {"up": 0.755, "solid": ""})
 	prop("office", "office_chair", 3.3, 0.72, 10, {"solid": ""})
 	wall("office", "filing_cabinet", "w", 1.2)
 	wall("office", "filing_cabinet", "w", 1.75)
@@ -163,7 +163,7 @@ func furnish() -> void:
 
 	# Supervisor.
 	prop("conf", "desk", 3.4, -7.0, 0)
-	prop("conf", "desk_clutter_c", 3.4, -7.0, 0, {"up": 0.75, "solid": ""})
+	prop("conf", "desk_clutter_c", 3.4, -7.0, 0, {"up": 0.755, "solid": ""})
 	prop("conf", "office_chair", 3.4, -7.8, 0, {"solid": ""})
 	prop("conf", "armchair", 2.2, -4.6, 160)
 	prop("conf", "armchair", 4.6, -4.6, 200)
@@ -241,7 +241,7 @@ func furnish() -> void:
 	for q: Array in [[44.6, 29.6, 0], [41, 29.9, 60], [42.1, 29.5, 140], [32.4, 18.6, 40], [47.8, 25.2, 200]]:
 		prop("mail", "mail_sack", q[0], q[1], q[2], {"kind": "soft"})
 	prop("mail", "desk", 44.6, 21.6, 90)
-	prop("mail", "desk_clutter_b", 44.6, 21.6, 90, {"up": 0.75, "solid": ""})
+	prop("mail", "desk_clutter_b", 44.6, 21.6, 90, {"up": 0.755, "solid": ""})
 	paper("mail", 44.5, 22.1, 0.78, 100, "sticky")
 	troffer("mail", 44, 22, WARM, 2.6)
 	troffer("mail", 36, 26, Color("e6f2ff"), 2.4, {"mode": Lamp.FLICKER})

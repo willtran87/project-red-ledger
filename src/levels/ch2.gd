@@ -129,7 +129,7 @@ func furnish() -> void:
 
 	# Their office. A good view of it all.
 	prop("bureau", "desk", 9.8, -3.6, -90)
-	prop("bureau", "desk_clutter_b", 9.8, -3.6, -90, {"up": 0.75, "solid": ""})
+	prop("bureau", "desk_clutter_b", 9.8, -3.6, -90, {"up": 0.755, "solid": ""})
 	prop("bureau", "office_chair", 9.0, -3.4, 100, {"solid": ""})
 	for x: float in [1.0, 1.5, 2.0, 2.5]:
 		wall("bureau", "filing_cabinet", "n", x)

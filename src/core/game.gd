@@ -61,6 +61,7 @@ static func is_web() -> bool:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if is_web():
+		settings.quality = 1
 		settings.fullscreen = false
 		settings.hold_60 = false
 	_load()
@@ -215,7 +216,8 @@ func apply_settings(from_user := false) -> void:
 ## Draw at a sensible number of pixels, then reconstruct up to the screen.
 func _scale_render() -> void:
 	var vp := get_viewport()
-	var target: float = PIXELS[settings.quality] * (settings.detail if settings.hold_60 else 1.0)
+	var pool := WEB_PIXELS if is_web() else PIXELS
+	var target: float = pool[settings.quality] * (settings.detail if settings.hold_60 else 1.0)
 	var size := Vector2(DisplayServer.window_get_size())
 	var k := clampf(sqrt(target / maxf(size.x * size.y, 1.0)), 0.34, 1.0)
 	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
@@ -232,12 +234,13 @@ func _scale_render() -> void:
 	# So: forty-eight places of 1024 instead of eight. At the top setting the large ones are larger still.
 	var most: bool = settings.quality == 3
 	if compat:
-		vp.positional_shadow_atlas_size = 2048 if settings.quality <= 1 else 4096
+		vp.positional_shadow_atlas_size = [1024, 2048, 2048, 4096][settings.quality]
 	else:
 		vp.positional_shadow_atlas_size = 2048 if settings.quality == 0 else 8192
 	vp.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4 if most else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
 	vp.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4 if most else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
-	RenderingServer.positional_soft_shadow_filter_set_quality((1 if lean and settings.hold_60 else [1, 1, 2, 3][settings.quality]) as RenderingServer.ShadowQuality)
+	var sfq: int = [1, 1, 1, 2][settings.quality] if compat else (1 if lean and settings.hold_60 else [1, 1, 2, 3][settings.quality])
+	RenderingServer.positional_soft_shadow_filter_set_quality(sfq as RenderingServer.ShadowQuality)
 	if not is_web():
 		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 
@@ -245,6 +248,7 @@ func _scale_render() -> void:
 ## How hard the graphics chip is working, leaning towards the busy moments.
 var gpu_ms := 0.0
 const PIXELS := [0.9e6, 1.3e6, 1.75e6, 3.4e6]
+const WEB_PIXELS := [0.55e6, 0.92e6, 1.3e6, 2.0e6]
 const WANT_MS := 14.5
 const EMPTY_MS := 9.0  ## the same, for a still and empty room: play adds about a third
 

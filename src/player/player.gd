@@ -87,8 +87,9 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.top_level = true
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	cam.near = 0.05
-	cam.far = 400.0
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	cam.near = 0.12 if compat else 0.05
+	cam.far = 250.0 if compat else 400.0
 	cam.fov = tall_fov(Game.settings.fov)
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	add_child(cam)

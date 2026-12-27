@@ -99,7 +99,11 @@ void fragment() {
 	float lvl = ink_level * ink_amount;
 	if (lvl > 0.001) {
 		vec4 ik = texture(ink_tex, UV / 3.1);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		float nz = big.b * 0.75 + mid.b * 0.25;
+#else
 		float nz = texture(noise_tex, p * 0.045 + 0.17).b * 0.75 + mid.b * 0.25;
+#endif
 		float zone = smoothstep(1.0 - lvl, 1.0 - lvl + 0.10, nz);
 		float drip = smoothstep(1.0 - lvl * 0.8, 1.0 - lvl * 0.8 + 0.08, nz);
 		float ink = clamp(ik.r * zone + ik.g * drip * 0.8, 0.0, 1.0);
@@ -140,6 +144,6 @@ void fragment() {
 	NORMAL_MAP_DEPTH = normal_scale * mix(1.0, 0.25, wear);
 	AO = ao * mix(0.35, 1.0, COLOR.g);
 	AO_LIGHT_AFFECT = 0.35;
-	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+	float up = wnrm.y;
 	EMISSION = col * fill_light * (0.62 + 0.38 * up) * AO + emi * COLOR.a * power + glow.rgb * glow.a * (0.05 + pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)) + vec3(1.0, 0.9, 0.8) * hit_flash * (0.16 + 1.1 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0));
 }

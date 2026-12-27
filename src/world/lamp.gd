@@ -28,10 +28,11 @@ static func _light(l: Light3D, col: Color, e: float, r: Builder.Room, shadow: bo
 	l.light_energy = e
 	l.light_cull_mask = 0xFFFFFFFF if r == null else (r.layer | (0xF << 16))
 	l.shadow_enabled = shadow
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	l.distance_fade_enabled = true
-	l.distance_fade_begin = 34.0
-	l.distance_fade_length = 8.0
-	l.distance_fade_shadow = 15.0
+	l.distance_fade_begin = 22.0 if compat else 34.0
+	l.distance_fade_length = 6.0 if compat else 8.0
+	l.distance_fade_shadow = 10.0 if compat else 15.0
 	l.light_volumetric_fog_energy = 1.0
 	l.shadow_bias = 0.04
 	l.shadow_normal_bias = 1.2

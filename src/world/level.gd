@@ -188,6 +188,7 @@ func apply_quality() -> void:
 		e.volumetric_fog_enabled = false
 		e.ssao_enabled = false
 		e.fog_enabled = q >= 1
+		e.glow_enabled = q >= 2
 		e.ambient_light_energy = look.get("ambient_energy", 0.1) * 2.2
 	else:
 		e.sdfgi_enabled = q >= 2 and look.get("gi", true)
@@ -439,6 +440,12 @@ func _cull(force := false) -> void:
 	var see: Dictionary = _pvs.get(r.id, {})
 	for o in b.order:
 		o.node.visible = see.has(o.id)
+	for e in enemies:
+		if is_instance_valid(e) and e.state == Enemy.SLEEP:
+			if e._room == "":
+				var er: Builder.Room = b.room_at(e.global_position)
+				e._room = er.id if er else "-"
+			e.visible = e._room == "-" or see.has(e._room)
 
 
 func in_sight(room: String) -> bool:
@@ -486,13 +493,14 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 	var cond: bool = opt.has("when") or opt.has("until")
 	n.set_meta("live", live)
 	n.set_meta("cond", cond)
-	fit(n, (1 << 16) if live else r.layer, live, opt.get("noshadow", false))
-	if not _props.has(room):
-		_props[room] = []
-	_props[room].append(n)
 	var solid: Variant = opt.get("solid", "box")
 	var none: bool = solid is String and solid == ""
 	var frail: bool = Breakable.can(name) and not opt.get("steady", false)
+	var no_shadow: bool = opt.get("noshadow", false) or (RenderingServer.get_current_rendering_method() == "gl_compatibility" and frail and Breakable.TABLE[name].get("light", false))
+	fit(n, (1 << 16) if live else r.layer, live, no_shadow)
+	if not _props.has(room):
+		_props[room] = []
+	_props[room].append(n)
 	if not frail and not live and not cond:
 		n.set_meta("merge_static", true)
 	if none and not frail:

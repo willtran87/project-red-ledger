@@ -124,7 +124,7 @@ func furnish() -> void:
 		for z: float in [-9.6, -13.4, -17.2, -21.0]:
 			var turned := x < 14
 			prop("pool", "desk", x, z, 90 if turned else -90)
-			prop("pool", "desk_clutter_" + ["a", "b", "c"][int(x + absf(z)) % 3], x, z, 90 if turned else -90, {"up": 0.75, "solid": ""})
+			prop("pool", "desk_clutter_" + ["a", "b", "c"][int(x + absf(z)) % 3], x, z, 90 if turned else -90, {"up": 0.755, "solid": ""})
 			prop("pool", "office_chair", x + (-0.9 if turned else 0.9), z + 0.1, 90.0 + (0.0 if turned else 180.0) + sin(x * z) * 40.0, {"solid": ""})
 	prop("pool", "calculator_engine", 14.0, -15.4, 0)
 	for q: Array in [[14.0, -15.0], [6.8, -11.6], [21.2, -19.2]]:

@@ -22,7 +22,7 @@ func _ready() -> void:
 	var static_props: Array = []
 	static_props.append(_put("props/desk", 1.7, -2.6, 180))
 	static_props.append(_put("props/office_chair", 1.2, -1.5, 155))
-	static_props.append(_put("props/desk_clutter_b", 1.7, -2.6, 180, 0.75))
+	static_props.append(_put("props/desk_clutter_b", 1.7, -2.6, 180, 0.755))
 	static_props.append(_put("props/desk_lamp", 2.25, -2.85, 200, 0.75))
 	_phone = _put("props/desk_phone", 1.05, -2.5, 170, 0.75)
 	static_props.append(_phone)
