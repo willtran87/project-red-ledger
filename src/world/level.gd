@@ -75,6 +75,12 @@ var _vis_now := {}
 var _portal_dirty := false
 
 static var _nav_cache := {}
+static var _pvs_file_cache := {}
+static var _pvs_file_loaded := false
+static var _use_disk_cache := true
+
+const PVS_CACHE_PATH := "res://src/levels/pvs_cache.json"
+const NAV_CACHE_DIR := "res://src/levels/nav_cache"
 
 
 func _needs_big_nav() -> bool:
@@ -269,12 +275,28 @@ func _update_compat_shadows(force := false) -> void:
 
 ## Where people can walk. Baked once for ordinary bodies and once for large ones.
 func _bake() -> void:
-	var src := NavigationMeshSourceGeometryData3D.new()
-	var probe := _probe()
 	var key: String = Game.CHAPTERS[Game.chapter].id if Game.chapter < Game.CHAPTERS.size() else "test"
-	if not _nav_cache.has(key):
-		NavigationServer3D.parse_source_geometry_data(probe, src, self)
 	var sizes: Array = [false, true] if _needs_big_nav() else [false]
+	if _use_disk_cache and Game.is_web() and key != "test" and not _nav_cache.has(key):
+		var loaded: Array = []
+		var ok := true
+		for big: bool in sizes:
+			var path := "%s/%s_%s.res" % [NAV_CACHE_DIR, key, "big" if big else "std"]
+			if not ResourceLoader.exists(path):
+				ok = false
+				break
+			var res := load(path)
+			if not (res is NavigationMesh) or (res as NavigationMesh).get_polygon_count() == 0:
+				ok = false
+				break
+			loaded.append(res)
+		if ok:
+			_nav_cache[key] = loaded
+	var src: NavigationMeshSourceGeometryData3D = null
+	if not _nav_cache.has(key):
+		src = NavigationMeshSourceGeometryData3D.new()
+		var probe := _probe()
+		NavigationServer3D.parse_source_geometry_data(probe, src, self)
 	var left := [0]
 	for big: bool in sizes:
 		_lay_map(big)
@@ -352,11 +374,14 @@ func _probe() -> NavigationMesh:
 	return probe
 
 
-func _mesh_for(big: bool) -> NavigationMesh:
+func _mesh_for(big: bool, force_web := false) -> NavigationMesh:
+	var web := force_web or Game.is_web()
 	var nm := NavigationMesh.new()
-	nm.cell_size = 0.25 if Game.is_web() else 0.2
+	nm.cell_size = 0.25 if web else 0.2
 	nm.cell_height = 0.2
 	nm.agent_radius = 1.0 if big else 0.4
+	if web:
+		nm.agent_radius = ceilf(nm.agent_radius / 0.25) * 0.25
 	nm.agent_height = 2.0
 	nm.agent_max_climb = 0.4
 	nm.agent_max_slope = 48.0
@@ -439,8 +464,42 @@ func near_floor(p: Vector3, big := false) -> Vector3:
 
 # ------------------------------------------------------------------ what can be seen from where
 
-## Casts lines between every pair of rooms and remembers which can see each other.
+static func _ensure_pvs_file_cache() -> void:
+	if _pvs_file_loaded:
+		return
+	_pvs_file_loaded = true
+	if not FileAccess.file_exists(PVS_CACHE_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PVS_CACHE_PATH))
+	if parsed is Dictionary:
+		_pvs_file_cache = parsed
+
+
+## Uses pre-baked PVS cache when available and complete; otherwise casts lines live.
 func _see_rooms() -> void:
+	if _use_disk_cache and Game.chapter < Game.CHAPTERS.size():
+		_ensure_pvs_file_cache()
+		var key: String = Game.CHAPTERS[Game.chapter].id
+		if _pvs_file_cache.has(key) and _pvs_file_cache[key] is Dictionary:
+			var entry: Dictionary = _pvs_file_cache[key]
+			var all_present := true
+			for r in b.order:
+				if not entry.has(r.id) or not (entry[r.id] is Array):
+					all_present = false
+					break
+			if all_present:
+				for r in b.order:
+					var vis := {r.id: true}
+					for v: Variant in entry[r.id]:
+						if v is String:
+							vis[v] = true
+					_pvs[r.id] = vis
+				return
+	await _see_rooms_live()
+
+
+## Casts lines between every pair of rooms and remembers which can see each other.
+func _see_rooms_live() -> void:
 	var double_sided: Array[ConcavePolygonShape3D] = []
 	for r in b.order:
 		for cs: CollisionShape3D in r.node.find_children("*", "CollisionShape3D", true, false):

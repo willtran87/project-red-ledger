@@ -32,4 +32,59 @@
       }
     }).catch(function () {});
   }
+  if (typeof window.fetch === "function" && window.caches && typeof window.caches.open === "function") {
+    var origFetch = window.fetch.bind(window);
+    var cleanedOlder = false;
+    window.fetch = function (input, init) {
+      var ver = window.__RL_CACHE_VER;
+      if (!ver || typeof ver !== "string") {
+        return origFetch(input, init);
+      }
+      var method = "GET";
+      var reqUrl = "";
+      var parsed = null;
+      try {
+        method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
+        reqUrl = typeof input === "string" ? input : (input && input.url) || String(input);
+        parsed = new URL(reqUrl, window.location.href);
+      } catch (e) {
+        return origFetch(input, init);
+      }
+      if (method !== "GET" || parsed.origin !== window.location.origin || !/\.(pck|wasm)$/i.test(parsed.pathname)) {
+        return origFetch(input, init);
+      }
+      var cacheKey = parsed.href;
+      var cacheName = "red-ledger-" + ver;
+      return window.caches.open(cacheName).then(function (cache) {
+        return cache.match(cacheKey).then(function (hit) {
+          if (hit) {
+            return hit;
+          }
+          return origFetch(input, init).then(function (resp) {
+            if (resp && resp.ok && resp.status === 200) {
+              try {
+                var clone = resp.clone();
+                cache.put(cacheKey, clone).catch(function () {});
+              } catch (e) {}
+              if (!cleanedOlder && typeof window.caches.keys === "function") {
+                cleanedOlder = true;
+                try {
+                  window.caches.keys().then(function (keys) {
+                    for (var i = 0; i < keys.length; i++) {
+                      if (keys[i].indexOf("red-ledger-") === 0 && keys[i] !== cacheName) {
+                        window.caches.delete(keys[i]).catch(function () {});
+                      }
+                    }
+                  }).catch(function () {});
+                } catch (e) {}
+              }
+            }
+            return resp;
+          });
+        });
+      }).catch(function () {
+        return origFetch(input, init);
+      });
+    };
+  }
 })();

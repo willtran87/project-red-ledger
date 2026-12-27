@@ -44,6 +44,15 @@ func _run() -> void:
 	await get_tree().process_frame
 
 	# 2. Chapters I..V
+	var pvs_data := {}
+	if _do_assert:
+		_check(FileAccess.file_exists(Level.PVS_CACHE_PATH), "Missing %s" % Level.PVS_CACHE_PATH)
+		if FileAccess.file_exists(Level.PVS_CACHE_PATH):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(Level.PVS_CACHE_PATH))
+			_check(parsed is Dictionary, "Invalid JSON in %s" % Level.PVS_CACHE_PATH)
+			if parsed is Dictionary:
+				pvs_data = parsed
+
 	for ch in Game.CHAPTERS.size():
 		var c: Dictionary = Game.CHAPTERS[ch]
 		Game.chapter = ch
@@ -63,6 +72,8 @@ func _run() -> void:
 		var tw := Time.get_ticks_msec() - tw0
 		print("  WARM CH%d warm_cpu_ms=%d" % [ch + 1, tw])
 		_assert_scene("CH%d" % [ch + 1], m, renderer)
+		if _do_assert:
+			_assert_world_cache(c.id, lvl, pvs_data)
 		get_tree().root.remove_child(lvl)
 		lvl.free()
 		Mats.forget()
@@ -79,6 +90,23 @@ func _run() -> void:
 	else:
 		print("PERF_AUDIT DONE (baseline mode)")
 		get_tree().quit(0)
+
+
+func _assert_world_cache(ch_id: String, lvl: Level, pvs_data: Dictionary) -> void:
+	_check(pvs_data.has(ch_id) and pvs_data[ch_id] is Dictionary, "%s missing PVS cache entry in %s" % [ch_id, Level.PVS_CACHE_PATH])
+	if pvs_data.has(ch_id) and pvs_data[ch_id] is Dictionary:
+		var ch_pvs: Dictionary = pvs_data[ch_id]
+		for r in lvl.b.order:
+			_check(ch_pvs.has(r.id) and ch_pvs[r.id] is Array, "%s missing PVS entry for room '%s'" % [ch_id, r.id])
+	var variants: Array = ["std", "big"] if lvl._needs_big_nav() else ["std"]
+	for kind: String in variants:
+		var path := "%s/%s_%s.res" % [Level.NAV_CACHE_DIR, ch_id, kind]
+		_check(ResourceLoader.exists(path), "%s missing nav cache file %s" % [ch_id, path])
+		if ResourceLoader.exists(path):
+			var nm := load(path) as NavigationMesh
+			_check(nm != null, "%s failed to load %s as NavigationMesh" % [ch_id, path])
+			if nm != null:
+				_check(nm.get_polygon_count() > 0, "%s nav cache %s has 0 polygons" % [ch_id, path])
 
 
 func _assert_scene(label: String, m: Dictionary, renderer: String) -> void:

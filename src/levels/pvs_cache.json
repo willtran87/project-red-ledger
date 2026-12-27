@@ -1,0 +1,611 @@
+{
+	"ch1": {
+		"back": [
+			"back",
+			"brk",
+			"claims",
+			"conf",
+			"corr",
+			"dock",
+			"hall",
+			"mail",
+			"office",
+			"sort",
+			"street",
+			"wash"
+		],
+		"brk": [
+			"back",
+			"brk",
+			"claims",
+			"conf",
+			"hall",
+			"lobby",
+			"office",
+			"street",
+			"wash"
+		],
+		"claims": [
+			"back",
+			"brk",
+			"claims",
+			"closet",
+			"conf",
+			"front",
+			"hall",
+			"lobby",
+			"office",
+			"sort",
+			"street"
+		],
+		"closet": [
+			"claims",
+			"closet",
+			"hall",
+			"lobby",
+			"street",
+			"wash"
+		],
+		"conf": [
+			"back",
+			"brk",
+			"claims",
+			"conf",
+			"hall",
+			"lobby",
+			"street"
+		],
+		"corr": [
+			"back",
+			"corr",
+			"front",
+			"hall",
+			"lobby",
+			"mail",
+			"sort"
+		],
+		"dock": [
+			"back",
+			"dock",
+			"mail",
+			"office",
+			"shaft",
+			"sort"
+		],
+		"front": [
+			"claims",
+			"corr",
+			"front",
+			"hall",
+			"lobby",
+			"mail",
+			"office",
+			"wash"
+		],
+		"hall": [
+			"back",
+			"brk",
+			"claims",
+			"closet",
+			"conf",
+			"corr",
+			"front",
+			"hall",
+			"lobby",
+			"office",
+			"street",
+			"wash"
+		],
+		"lobby": [
+			"brk",
+			"claims",
+			"closet",
+			"conf",
+			"corr",
+			"front",
+			"hall",
+			"lobby",
+			"mail",
+			"office",
+			"wash"
+		],
+		"mail": [
+			"back",
+			"corr",
+			"dock",
+			"front",
+			"lobby",
+			"mail",
+			"shaft",
+			"sort"
+		],
+		"office": [
+			"back",
+			"brk",
+			"claims",
+			"dock",
+			"front",
+			"hall",
+			"lobby",
+			"office",
+			"shaft",
+			"street"
+		],
+		"shaft": [
+			"dock",
+			"mail",
+			"office",
+			"shaft",
+			"sort"
+		],
+		"sort": [
+			"back",
+			"claims",
+			"corr",
+			"dock",
+			"mail",
+			"shaft",
+			"sort",
+			"street"
+		],
+		"street": [
+			"back",
+			"brk",
+			"claims",
+			"closet",
+			"conf",
+			"hall",
+			"office",
+			"sort",
+			"street",
+			"wash"
+		],
+		"wash": [
+			"back",
+			"brk",
+			"closet",
+			"front",
+			"hall",
+			"lobby",
+			"street",
+			"wash"
+		]
+	},
+	"ch2": {
+		"bureau": [
+			"bureau",
+			"cell",
+			"culvert",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"shaft",
+			"store",
+			"sump"
+		],
+		"cell": [
+			"bureau",
+			"cell",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"store",
+			"sump"
+		],
+		"culvert": [
+			"bureau",
+			"culvert",
+			"hall",
+			"intake",
+			"press",
+			"shaft",
+			"store"
+		],
+		"hall": [
+			"bureau",
+			"cell",
+			"culvert",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"shaft",
+			"store",
+			"sump"
+		],
+		"intake": [
+			"bureau",
+			"cell",
+			"culvert",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"shaft",
+			"store",
+			"sump"
+		],
+		"lift2": [
+			"bureau",
+			"cell",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"store",
+			"sump"
+		],
+		"pit": [
+			"bureau",
+			"cell",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"shaft",
+			"store",
+			"sump"
+		],
+		"press": [
+			"bureau",
+			"cell",
+			"culvert",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"store",
+			"sump"
+		],
+		"shaft": [
+			"bureau",
+			"culvert",
+			"hall",
+			"intake",
+			"pit",
+			"shaft",
+			"store",
+			"sump"
+		],
+		"store": [
+			"bureau",
+			"cell",
+			"culvert",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"shaft",
+			"store",
+			"sump"
+		],
+		"sump": [
+			"bureau",
+			"cell",
+			"hall",
+			"intake",
+			"lift2",
+			"pit",
+			"press",
+			"shaft",
+			"store",
+			"sump"
+		]
+	},
+	"ch3": {
+		"desk": [
+			"desk",
+			"evidence",
+			"fiche",
+			"file",
+			"index",
+			"lift",
+			"nook",
+			"reading",
+			"stacks",
+			"up"
+		],
+		"evidence": [
+			"desk",
+			"evidence",
+			"stacks"
+		],
+		"fiche": [
+			"desk",
+			"fiche",
+			"stacks"
+		],
+		"file": [
+			"desk",
+			"file",
+			"lift",
+			"nook",
+			"reading",
+			"stacks",
+			"up"
+		],
+		"index": [
+			"desk",
+			"index",
+			"lift",
+			"stacks"
+		],
+		"lift": [
+			"desk",
+			"file",
+			"index",
+			"lift",
+			"reading",
+			"stacks",
+			"up"
+		],
+		"nook": [
+			"desk",
+			"file",
+			"nook",
+			"reading",
+			"stacks"
+		],
+		"reading": [
+			"desk",
+			"file",
+			"lift",
+			"nook",
+			"reading",
+			"stacks",
+			"up"
+		],
+		"stacks": [
+			"desk",
+			"evidence",
+			"fiche",
+			"file",
+			"index",
+			"lift",
+			"nook",
+			"reading",
+			"stacks",
+			"up"
+		],
+		"up": [
+			"desk",
+			"file",
+			"lift",
+			"reading",
+			"stacks",
+			"up"
+		]
+	},
+	"ch4": {
+		"ante": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_n",
+			"board_s",
+			"board_w",
+			"cell",
+			"hall",
+			"legal",
+			"lift",
+			"lounge",
+			"pool",
+			"shaft",
+			"terrace"
+		],
+		"balcony": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_n",
+			"board_s",
+			"board_w",
+			"hall",
+			"lift",
+			"shaft",
+			"terrace"
+		],
+		"board_e": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_n",
+			"board_s",
+			"board_w",
+			"hall",
+			"lift",
+			"shaft"
+		],
+		"board_n": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_n",
+			"board_s",
+			"board_w",
+			"shaft"
+		],
+		"board_s": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_n",
+			"board_s",
+			"board_w",
+			"hall",
+			"lift",
+			"shaft",
+			"terrace"
+		],
+		"board_w": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_n",
+			"board_s",
+			"board_w",
+			"cell",
+			"hall",
+			"legal",
+			"lift",
+			"shaft",
+			"terrace"
+		],
+		"cell": [
+			"ante",
+			"board_w",
+			"cell",
+			"trophy"
+		],
+		"hall": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_s",
+			"board_w",
+			"hall",
+			"legal",
+			"lift",
+			"lounge",
+			"pool",
+			"shaft",
+			"terrace",
+			"trophy"
+		],
+		"legal": [
+			"ante",
+			"board_w",
+			"hall",
+			"legal",
+			"lift",
+			"pool",
+			"terrace"
+		],
+		"lift": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_s",
+			"board_w",
+			"hall",
+			"legal",
+			"lift",
+			"lounge",
+			"pool",
+			"shaft",
+			"trophy"
+		],
+		"lounge": [
+			"ante",
+			"hall",
+			"lift",
+			"lounge",
+			"pool",
+			"terrace"
+		],
+		"pool": [
+			"ante",
+			"hall",
+			"legal",
+			"lift",
+			"lounge",
+			"pool",
+			"terrace",
+			"trophy"
+		],
+		"shaft": [
+			"ante",
+			"balcony",
+			"board_e",
+			"board_n",
+			"board_s",
+			"board_w",
+			"hall",
+			"lift",
+			"shaft",
+			"terrace"
+		],
+		"terrace": [
+			"ante",
+			"balcony",
+			"board_s",
+			"board_w",
+			"hall",
+			"legal",
+			"lounge",
+			"pool",
+			"shaft",
+			"terrace"
+		],
+		"trophy": [
+			"cell",
+			"hall",
+			"lift",
+			"pool",
+			"trophy"
+		]
+	},
+	"ch5": {
+		"chute": [
+			"chute",
+			"heart",
+			"nave",
+			"throat",
+			"works"
+		],
+		"heart": [
+			"chute",
+			"heart",
+			"nave",
+			"throat",
+			"works"
+		],
+		"nave": [
+			"chute",
+			"heart",
+			"nave",
+			"rolls",
+			"throat",
+			"works"
+		],
+		"rolls": [
+			"nave",
+			"rolls",
+			"wax",
+			"works"
+		],
+		"throat": [
+			"chute",
+			"heart",
+			"nave",
+			"throat",
+			"wax",
+			"works"
+		],
+		"wax": [
+			"rolls",
+			"throat",
+			"wax",
+			"works"
+		],
+		"works": [
+			"chute",
+			"heart",
+			"nave",
+			"rolls",
+			"throat",
+			"wax",
+			"works"
+		]
+	}
+}

@@ -101,8 +101,9 @@ static var _web_warmed := false
 
 ## WebGL 2 shader warm-up: pre-compiles all gameplay shader/geometry/lighting
 ## permutations (including MultiMesh, Skeleton3D, shadow, glass, decals, and FX)
-## once per session behind the loading screen, 1 batch per frame, so active gameplay
-## has zero ANGLE D3D11 linkProgram stalls.
+## once per session behind the loading screen in 3 parallel submission batches
+## so KHR_parallel_shader_compile compiles programs concurrently across GPU worker
+## threads, avoiding ANGLE D3D11 linkProgram stalls during gameplay.
 static func _run_web(level: Level, step: Callable) -> void:
 	if _web_warmed:
 		if step.is_valid():
@@ -159,9 +160,9 @@ static func _run_web(level: Level, step: Callable) -> void:
 		return mi
 
 	var tasks: Array[Callable] = [
+		# Batch 1: world, instancing, skinned rig, lit variants.
 		func() -> void:
-			add_sample.call(box_mesh, Mats.get_mat("drywall", ""), put.call(-0.7, 0.2, 3.0), 1 << 16, true),
-		func() -> void:
+			add_sample.call(box_mesh, Mats.get_mat("drywall", ""), put.call(-0.7, 0.2, 3.0), 1 << 16, true)
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			var mm_mesh := BoxMesh.new()
@@ -176,26 +177,22 @@ static func _run_web(level: Level, step: Callable) -> void:
 			mmi.layers = 1 << 16
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			root.add_child(mmi)
-			mmi.global_position = put.call(-0.35, 0.2, 3.0),
-		func() -> void:
+			mmi.global_position = put.call(-0.35, 0.2, 3.0)
 			var r := Rig.new(Mats.model("enemies/returned_mail", "local"))
 			root.add_child(r)
 			r.scale = Vector3.ONE * 0.25
 			r.global_position = put.call(0.0, -0.2, 3.2)
 			r.param("glow", Vector4(1, 0.8, 0.2, 1))
-			r.param("hit_flash", 0.4),
-		func() -> void:
-			add_sample.call(box_mesh, Mats.get_mat("steel_dark", "local"), put.call(0.35, 0.2, 3.0), 1 << 16, true, {"glow": Vector4(1, 0.8, 0.2, 1), "hit_flash": 0.4}),
-		func() -> void:
-			add_sample.call(box_mesh, Mats.get_mat("steel_dark", "dissolve"), put.call(0.7, 0.2, 3.0), 1 << 16, true, {"dissolve": 0.35}),
-		func() -> void:
+			r.param("hit_flash", 0.4)
+			add_sample.call(box_mesh, Mats.get_mat("steel_dark", "local"), put.call(0.35, 0.2, 3.0), 1 << 16, true, {"glow": Vector4(1, 0.8, 0.2, 1), "hit_flash": 0.4})
+			add_sample.call(box_mesh, Mats.get_mat("steel_dark", "dissolve"), put.call(0.7, 0.2, 3.0), 1 << 16, true, {"dissolve": 0.35})
 			add_sample.call(box_mesh, Mats.get_mat("grate", ""), put.call(-0.5, -0.2, 3.0), 1 << 16, true)
-			add_sample.call(box_mesh, Mats.get_mat("char", ""), put.call(-0.2, -0.2, 3.0), 1 << 16, false),
-		func() -> void:
+			add_sample.call(box_mesh, Mats.get_mat("char", ""), put.call(-0.2, -0.2, 3.0), 1 << 16, false)
 			add_sample.call(box_mesh, Mats.get_mat("gunmetal", "view"), put.call(0.4, 0.0, 2.2), 1 << 17, false),
+		# Batch 2: transparents, UI, chapter shaders, decals.
+		# glass_dirty omitted: Mats._glass() only changes albedo_color/roughness uniforms vs glass (same shader permutation).
 		func() -> void:
 			add_sample.call(box_mesh, Mats.get_mat("glass", ""), put.call(0.15, -0.2, 2.8), 1 << 16, false)
-			add_sample.call(box_mesh, Mats.get_mat("glass_dirty", ""), put.call(0.4, -0.2, 2.8), 1 << 16, false)
 			add_sample.call(box_mesh, Mats.get_mat("glass_broken", ""), put.call(0.65, -0.2, 2.8), 1 << 16, false)
 			var lbl := Label3D.new()
 			lbl.text = "W"
@@ -205,8 +202,7 @@ static func _run_web(level: Level, step: Callable) -> void:
 			lbl.layers = 1 << 16
 			lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(lbl)
-			lbl.global_position = put.call(0.0, 0.45, 2.8),
-		func() -> void:
+			lbl.global_position = put.call(0.0, 0.45, 2.8)
 			var paths: Array[String] = ["res://src/shaders/orb.gdshader"]
 			if not level.waters.is_empty():
 				paths.append("res://src/shaders/water.gdshader")
@@ -218,21 +214,19 @@ static func _run_web(level: Level, step: Callable) -> void:
 					var sm := ShaderMaterial.new()
 					sm.shader = load(path)
 					add_sample.call(box_mesh, sm, put.call(x, -0.45, 3.0), 1 << 16, false)
-					x += 0.4,
-		func() -> void:
+					x += 0.4
 			var floor_q := BoxMesh.new()
 			floor_q.size = Vector3(1.2, 0.04, 0.6)
 			add_sample.call(floor_q, Mats.get_mat("concrete", ""), put.call(0.0, -0.65, 3.0), 1 << 16, false)
 			Fx.decal("hole", put.call(-0.25, -0.63, 3.0), Vector3.UP, 0.35, 0.0, 0.0)
 			Fx.decal("denied", put.call(0.25, -0.63, 3.0), Vector3.UP, 0.35, 0.0, 0.5),
+		# Batch 3: FX particles & combat effects.
 		func() -> void:
 			Fx.burst("spark", put.call(-0.6, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.burst("dust", put.call(0.0, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.burst("paper", put.call(0.6, 0.5, 3.0), Vector3.UP, 0.5),
-		func() -> void:
-			Fx.burst("smoke", put.call(-0.35, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.burst("glass", put.call(0.35, 0.5, 3.0), Vector3.UP, 0.5),
-		func() -> void:
+			Fx.burst("dust", put.call(-0.3, 0.5, 3.0), Vector3.UP, 0.5)
+			Fx.burst("paper", put.call(0.0, 0.5, 3.0), Vector3.UP, 0.5)
+			Fx.burst("smoke", put.call(0.3, 0.5, 3.0), Vector3.UP, 0.5)
+			Fx.burst("glass", put.call(0.6, 0.5, 3.0), Vector3.UP, 0.5)
 			Fx.tracer(put.call(-0.6, 0.0, 3.0), put.call(0.6, 0.0, 3.0), Color.WHITE, 0.05, 1.0)
 			Fx.ring(put.call(0.0, 0.0, 3.0), Vector3.UP, 0.6, Color.WHITE, 1.0)
 			Fx.flash(put.call(0.0, 0.4, 3.0), Color.WHITE, 1.0, 4.0, 1.0),

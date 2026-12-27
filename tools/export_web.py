@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 SKIP_DIRS = {".git", ".godot", "art", "build", "dist", "shots"}
-REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck", "webgl-fast-swap.js")
+REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck", "packs.json", "webgl-fast-swap.js")
 
 
 def copy_project(src: Path, dst: Path) -> None:
@@ -85,11 +85,27 @@ def patch_web_imports(work: Path) -> int:
         proj.write_text(pupdated, encoding="utf-8")
         print("Disabled import_etc2_astc for Web build.")
 
+    models_dir = work / "assets" / "models"
+    models_patched = 0
+    if models_dir.is_dir():
+        for imp in sorted(models_dir.rglob("*.glb.import")):
+            text = imp.read_text(encoding="utf-8")
+            updated = re.sub(
+                r"^meshes/generate_lods=true$",
+                "meshes/generate_lods=false",
+                text,
+                flags=re.MULTILINE,
+            )
+            if updated != text:
+                imp.write_text(updated, encoding="utf-8")
+                models_patched += 1
+
     stale_imported = work / ".godot" / "imported"
     if stale_imported.exists():
         shutil.rmtree(stale_imported)
 
     print(f"Patched {patched} texture .import files (size_limit=1024, S3TC/BC3).")
+    print(f"Patched {models_patched} model .glb.import files (generate_lods=false, kept create_shadow_meshes).")
     return patched
 
 
@@ -158,6 +174,35 @@ def main() -> int:
             if helper_src.is_file():
                 shutil.copy2(helper_src, out_dir / helper_name)
                 print(f"Copied {helper_src.name} to {out_dir}")
+        deps_json = work / ".godot" / "chapter_deps.json"
+        run_step(
+            [
+                godot,
+                "--headless",
+                "--path",
+                str(work),
+                "--script",
+                "res://tools/chapter_deps.gd",
+                "--",
+                f"out={deps_json}",
+            ],
+            "Chapter asset dependency scan",
+        )
+        run_step(
+            [
+                sys.executable,
+                str(repo / "tools" / "split_pck.py"),
+                "--pck",
+                str(out_dir / "index.pck"),
+                "--deps",
+                str(deps_json),
+                "--out",
+                str(out_dir),
+                "--html",
+                str(index_html),
+            ],
+            "Split PCK by chapter & patch index.html",
+        )
 
     if args.in_place:
         build_in(repo)
@@ -180,11 +225,21 @@ def main() -> int:
             total_bytes += sz
             print(f"  {name}: {sz / (1024 * 1024):.2f} MB")
 
+    # Report split chapter packs and any other exported files.
+    listed = set(REQUIRED_OUTPUTS)
+    for split_name in ("late_shared.pck", "ch2.pck", "ch3.pck", "ch4.pck", "ch5.pck"):
+        split_path = out_dir / split_name
+        if split_path.is_file():
+            sz = split_path.stat().st_size
+            total_bytes += sz
+            listed.add(split_name)
+            print(f"  {split_name}: {sz / (1024 * 1024):.2f} MB")
+
     # Include any extra exported assets (audio worklet, icons, etc.) in total
     extra_bytes = sum(
         p.stat().st_size
         for p in out_dir.iterdir()
-        if p.is_file() and p.name not in REQUIRED_OUTPUTS
+        if p.is_file() and p.name not in listed
     )
     print(f"  Total ({out_dir.name}): {(total_bytes + extra_bytes) / (1024 * 1024):.2f} MB")
 

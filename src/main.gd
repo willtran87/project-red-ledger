@@ -1,6 +1,8 @@
 extends Node
 ## Runs the show: title, loading, playing, dying, counting up, going on.
 
+const _PackLoader := preload("res://src/core/pack_loader.gd")
+
 var level: Level
 var hud: Hud
 var menu: Menu
@@ -76,6 +78,12 @@ func play(ch: int) -> void:
 	Game.fit()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var base := 0.0
+	if Game.is_web() and ch >= 1:
+		base = 0.18
+		await _PackLoader.ensure_chapter(self, ch, func(k: float) -> void:
+			if is_instance_valid(bar):
+				bar.size.x = 420.0 * base * k)
 	level = (load(Game.CHAPTERS[ch].script) as GDScript).new()
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(level)
@@ -83,7 +91,7 @@ func play(ch: int) -> void:
 	level.lost.connect(_lost)
 	await level.raise_up(func(k: float) -> void:
 		if is_instance_valid(bar):
-			bar.size.x = 420.0 * 0.60 * k
+			bar.size.x = 420.0 * (base + (0.60 - base) * k)
 		await get_tree().process_frame)
 	hud.bind(level)
 	Sfx.music(level.music_id)
