@@ -54,8 +54,15 @@ var bot := false  ## a test is playing
 var speed := 1.0  ## tests run faster than life
 
 
+static func is_web() -> bool:
+	return OS.has_feature("web")
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if is_web():
+		settings.fullscreen = false
+		settings.hold_60 = false
 	_load()
 	bind_all()
 	apply_settings()
@@ -188,14 +195,16 @@ func rumble(light: float, heavy: float, secs: float) -> void:
 		Input.start_joy_vibration(0, clampf(light, 0.0, 1.0), clampf(heavy, 0.0, 1.0), secs)
 
 
-func apply_settings() -> void:
+func apply_settings(from_user := false) -> void:
 	var headless := DisplayServer.get_name() == "headless"
 	var testing := OS.get_cmdline_user_args().size() > 0
 	if not headless and not testing:
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
-		if DisplayServer.window_get_mode() != want:
-			DisplayServer.window_set_mode(want)
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
+		if not is_web() or from_user:
+			if DisplayServer.window_get_mode() != want:
+				DisplayServer.window_set_mode(want)
+		if not is_web():
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
 	Sfx.volumes(settings)
 	if not headless:
 		_scale_render()
@@ -209,19 +218,28 @@ func _scale_render() -> void:
 	var target: float = PIXELS[settings.quality] * (settings.detail if settings.hold_60 else 1.0)
 	var size := Vector2(DisplayServer.window_get_size())
 	var k := clampf(sqrt(target / maxf(size.x * size.y, 1.0)), 0.34, 1.0)
-	var metal := RenderingServer.get_current_rendering_driver_name() == "metal"
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if metal else Viewport.SCALING_3D_MODE_FSR2
-	vp.scaling_3d_scale = k
-	vp.fsr_sharpness = 0.3
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if compat:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = k
+	else:
+		var metal := RenderingServer.get_current_rendering_driver_name() == "metal"
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if metal else Viewport.SCALING_3D_MODE_FSR2
+		vp.scaling_3d_scale = k
+		vp.fsr_sharpness = 0.3
 	# Every lamp near you needs a place in one big picture of shadows, and a bare bulb needs two. When the
 	# large places run out, lamps are moved about and drawn again on every frame, though nothing has changed.
 	# So: forty-eight places of 1024 instead of eight. At the top setting the large ones are larger still.
 	var most: bool = settings.quality == 3
-	vp.positional_shadow_atlas_size = 2048 if settings.quality == 0 else 8192
+	if compat:
+		vp.positional_shadow_atlas_size = 2048 if settings.quality <= 1 else 4096
+	else:
+		vp.positional_shadow_atlas_size = 2048 if settings.quality == 0 else 8192
 	vp.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4 if most else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
 	vp.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4 if most else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
 	RenderingServer.positional_soft_shadow_filter_set_quality((1 if lean and settings.hold_60 else [1, 1, 2, 3][settings.quality]) as RenderingServer.ShadowQuality)
-	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	if not is_web():
+		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 
 
 ## How hard the graphics chip is working, leaning towards the busy moments.

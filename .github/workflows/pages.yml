@@ -1,0 +1,88 @@
+name: Deploy Web Build to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.8-stable"
+      GODOT_TEMPLATE_DIR: "4.8.stable"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot 4.8 binary and Web export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-4.8-web
+            ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-${{ env.GODOT_VERSION }}-linux-web-v1
+
+      - name: Download Godot 4.8 and Web export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          GODOT_CACHE="$HOME/.cache/godot-4.8-web"
+          TPL_DIR="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          mkdir -p "$GODOT_CACHE" "$TPL_DIR"
+
+          echo "Downloading Godot ${GODOT_VERSION} Linux binary..."
+          curl -fsSL -o /tmp/godot_linux.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -oq /tmp/godot_linux.zip -d "$GODOT_CACHE"
+          chmod +x "$GODOT_CACHE/Godot_v${GODOT_VERSION}_linux.x86_64"
+          rm -f /tmp/godot_linux.zip
+
+          echo "Downloading Godot ${GODOT_VERSION} export templates..."
+          curl -fsSL -o /tmp/godot_templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -oqj /tmp/godot_templates.tpz \
+            "templates/web_nothreads_release.zip" \
+            "templates/web_nothreads_debug.zip" \
+            "templates/version.txt" \
+            -d "$TPL_DIR"
+          rm -f /tmp/godot_templates.tpz
+          ls -lh "$GODOT_CACHE" "$TPL_DIR"
+
+      - name: Build single-threaded WebGL 2 export
+        run: |
+          set -euo pipefail
+          python3 tools/export_web.py \
+            --godot "$HOME/.cache/godot-4.8-web/Godot_v${GODOT_VERSION}_linux.x86_64" \
+            --in-place \
+            --out dist
+          ls -lh dist
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

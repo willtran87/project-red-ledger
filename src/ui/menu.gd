@@ -155,7 +155,8 @@ func title() -> void:
 		_button("Chapters", chapters, 34)
 	_button("Settings", func() -> void: settings(title), 34)
 	_button("Controls", func() -> void: controls(title), 34)
-	_button("Quit", func() -> void: chose.emit("quit", null), 34)
+	if not Game.is_web():
+		_button("Quit", func() -> void: chose.emit("quit", null), 34)
 	_focus_first()
 
 
@@ -212,6 +213,8 @@ func settings(back: Callable) -> void:
 		_slider(r[0], r[1], r[2], r[3], r[4])
 	_pick("Graphics", "quality", ["Low", "Medium", "High", "Ultra"])
 	for r: Array in [["Full screen", "fullscreen"], ["Hold 60 frames", "hold_60"], ["Vertical sync", "vsync"], ["Captions", "captions"], ["Invert look", "invert_y"], ["Aim assist (controller)", "aim_assist"], ["Switch to new weapons", "autoswitch"], ["Crosshair", "crosshair"]]:
+		if Game.is_web() and r[1] in ["hold_60", "vsync"]:
+			continue
 		_pick(r[0], r[1], ["Off", "On"])
 	_gap(8)
 	_button("Back", _back, 26)
@@ -324,7 +327,7 @@ func _pick(words: String, key: String, names: Array) -> void:
 			if key == "quality":
 				Game.settings.detail = 1.0
 			Sfx.play("ui_ok", -6.0, 1.0, 0.0, "UI")
-			Game.apply_settings())
+			Game.apply_settings(true))
 		h.add_child(b)
 
 

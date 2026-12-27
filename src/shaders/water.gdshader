@@ -25,7 +25,11 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec2 off = n.xz * 0.05;
 	float d = texture(depth_texture, SCREEN_UV + off).x;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec4 q = INV_PROJECTION_MATRIX * vec4((SCREEN_UV + off) * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+#else
 	vec4 q = INV_PROJECTION_MATRIX * vec4((SCREEN_UV + off) * 2.0 - 1.0, d, 1.0);
+#endif
 	float gap = max(-q.z / q.w + VERTEX.z, 0.0);
 	vec3 under = texture(screen_texture, SCREEN_UV + off * step(0.01, gap)).rgb;
 	float t = exp(-gap / clarity);

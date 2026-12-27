@@ -162,18 +162,28 @@ func apply_quality() -> void:
 	var e := env.environment
 	# Lean: the extras you would only miss side by side, given up before the picture is made any softer.
 	var lean: bool = Game.lean and Game.settings.hold_60
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	Lamp.near = -9.0 if lean else [-9.0, 0.0, 3.0, 14.0][q]
-	e.sdfgi_enabled = q >= 2 and look.get("gi", true)
-	e.ssil_enabled = q >= 2 and not lean
-	e.ssr_enabled = q >= 1
-	e.volumetric_fog_enabled = q >= 1
-	e.ssao_enabled = true
-	e.ssr_max_steps = 20 if lean else [16, 24, 40, 72][q]
-	# How finely the air is cut up, and how often the bounced light looks at the lamps again.
-	RenderingServer.environment_set_volumetric_fog_volume_size(48 if lean else [48, 48, 64, 96][q], 48 if lean else [48, 48, 64, 96][q])
-	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_2_FRAMES if q == 3 else RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES)
-	if not e.sdfgi_enabled:
+	if compat:
+		e.sdfgi_enabled = false
+		e.ssil_enabled = false
+		e.ssr_enabled = false
+		e.volumetric_fog_enabled = false
+		e.ssao_enabled = false
+		e.fog_enabled = q >= 1
 		e.ambient_light_energy = look.get("ambient_energy", 0.1) * 2.2
+	else:
+		e.sdfgi_enabled = q >= 2 and look.get("gi", true)
+		e.ssil_enabled = q >= 2 and not lean
+		e.ssr_enabled = q >= 1
+		e.volumetric_fog_enabled = q >= 1
+		e.ssao_enabled = true
+		e.ssr_max_steps = 20 if lean else [16, 24, 40, 72][q]
+		# How finely the air is cut up, and how often the bounced light looks at the lamps again.
+		RenderingServer.environment_set_volumetric_fog_volume_size(48 if lean else [48, 48, 64, 96][q], 48 if lean else [48, 48, 64, 96][q])
+		RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_2_FRAMES if q == 3 else RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES)
+		if not e.sdfgi_enabled:
+			e.ambient_light_energy = look.get("ambient_energy", 0.1) * 2.2
 	e.tonemap_exposure = look.get("exposure", 1.15) * Game.settings.brightness
 	for list: Array in lamps.values():
 		for l: Lamp in list:

@@ -7,6 +7,8 @@ var menu: Menu
 var ui: CanvasLayer
 var back: Node3D  ## what is behind the title
 var busy := false
+var _web_locked := false
+var _web_gate: ColorRect
 
 
 func _ready() -> void:
@@ -32,6 +34,7 @@ func _ready() -> void:
 
 
 func title() -> void:
+	_hide_web_gate()
 	_drop_level()
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -46,6 +49,7 @@ func title() -> void:
 
 
 func _drop_level() -> void:
+	_hide_web_gate()
 	if level:
 		Game.level = null
 		Game.player = null
@@ -99,9 +103,12 @@ func play(ch: int) -> void:
 	busy = false
 	if Game.resume.is_empty() or Game.resume.get("chapter") != ch:
 		level.save_here()
+	if Game.is_web() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_show_web_gate()
 
 
 func read_document(doc: String) -> void:
+	_hide_web_gate()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	menu.read(doc)
@@ -123,9 +130,82 @@ func new_weapon(id: String) -> void:
 	hud.tip("w_" + id, w % Game.key_name("alt_fire").to_lower() if w.contains("%s") else w, 7.0)
 
 
+func _process(_dt: float) -> void:
+	if not Game.is_web():
+		return
+	if level != null and not busy and not menu.showing() and _web_gate == null and not get_tree().paused and not level.over and level.player.alive and not Game.bot:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_web_locked = true
+		elif _web_locked:
+			_web_locked = false
+			pause()
+	else:
+		_web_locked = false
+
+
+func _show_web_gate() -> void:
+	_hide_web_gate()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+	var g := ColorRect.new()
+	g.name = "WebGate"
+	g.process_mode = Node.PROCESS_MODE_ALWAYS
+	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	g.color = Color(0.02, 0.02, 0.025, 0.55)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.add_theme_constant_override("separation", 10)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var btn := Button.new()
+	btn.text = "CLICK TO PLAY"
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.add_theme_font_override("font", Type.face(800))
+	btn.add_theme_font_size_override("font_size", 44)
+	btn.add_theme_color_override("font_color", Type.PAPER)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", Type.RED)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.06, 0.06, 0.07, 0.85)
+	st.border_color = Type.RED
+	st.border_width_left = 5
+	st.content_margin_left = 36
+	st.content_margin_right = 36
+	st.content_margin_top = 14
+	st.content_margin_bottom = 14
+	var st_h := st.duplicate()
+	st_h.bg_color = Color(0.14, 0.05, 0.06, 0.92)
+	btn.add_theme_stylebox_override("normal", st)
+	btn.add_theme_stylebox_override("focus", st_h)
+	btn.add_theme_stylebox_override("hover", st_h)
+	btn.add_theme_stylebox_override("pressed", st_h)
+	btn.pressed.connect(func() -> void:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_hide_web_gate()
+		get_tree().paused = false)
+	var sub := Type.label("Mouse locks to look  •  Press ESC to pause", 20, 400, Color("cfccc4"))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(btn)
+	v.add_child(sub)
+	g.add_child(v)
+	ui.add_child(g)
+	_web_gate = g
+	btn.grab_focus()
+
+
+func _hide_web_gate() -> void:
+	if is_instance_valid(_web_gate):
+		_web_gate.queue_free()
+	_web_gate = null
+	_web_locked = false
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if level == null or busy or menu.showing():
 		return
+	if Game.is_web() and e is InputEventMouseButton and e.pressed and not get_tree().paused and _web_gate == null and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if e.is_action_pressed("pause"):
 		pause()
 	elif e.is_action_pressed("map"):
@@ -137,6 +217,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func pause() -> void:
 	if level == null or level.over or not level.player.alive:
 		return
+	_hide_web_gate()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Sfx.muffle(true)
@@ -150,6 +231,7 @@ func _notification(what: int) -> void:
 
 
 func _lost() -> void:
+	_hide_web_gate()
 	hud.visible = true
 	await get_tree().create_timer(1.3).timeout
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -173,6 +255,7 @@ func _finished() -> void:
 		Game.progress.finished = true
 		Game.save()
 	await get_tree().create_timer(1.2, true).timeout
+	_hide_web_gate()
 	hud.visible = false
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -214,6 +297,7 @@ func _chose(what: String, value: Variant) -> void:
 		"retry":
 			play(Game.chapter)
 		"resume":
+			_hide_web_gate()
 			menu.clear()
 			Sfx.muffle(false)
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

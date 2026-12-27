@@ -32,7 +32,11 @@ void fragment() {
 	float eat = smoothstep(age * 1.05 - 0.15, age * 1.05 + 0.25, n * 0.9 + 0.18);
 	float a = body * eat * density * smoothstep(0.0, 0.05, age);
 	float d = texture(depth_texture, SCREEN_UV).x;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec4 q = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+#else
 	vec4 q = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
+#endif
 	float gap = (-q.z / q.w) - (-VERTEX.z);
 	a *= clamp(gap / soft, 0.0, 1.0) * smoothstep(0.3, 3.0, -VERTEX.z);
 	float hot = heat * pow(clamp(1.0 - age * 1.7, 0.0, 1.0), 1.6) * smoothstep(0.25, 0.75, n + (1.0 - r) * 0.35);

@@ -3,6 +3,8 @@ class_name Warm
 ## effect it stops to work out how to draw it, for up to a second. Better here than in a fight.
 
 static func run(level: Level, frames := 6) -> void:
+	if Game.is_web():
+		frames = mini(frames, 2)
 	var p: Player = level.player
 	var tree := level.get_tree()
 	var bus := AudioServer.get_bus_index("Effects")
@@ -126,9 +128,16 @@ static func survey(level: Level, step: Callable) -> void:
 			if i >= frames - (3 if frames < 9 else 7):
 				ms = minf(ms, RenderingServer.viewport_get_measured_render_time_gpu(vp))
 		return ms
+	var web := Game.is_web()
 	for r in level.b.order:
-		cost.append([await look.call(r, 5), r])
+		cost.append([await look.call(r, 1 if web else 5), r])
 		step.call(float(cost.size()) / level.b.order.size())
+	if web:
+		level.visited = been
+		before.make_current()
+		cam.queue_free()
+		level._cull(true)
+		return
 	cost.sort_custom(func(a: Array, z: Array) -> bool: return a[0] > z[0])
 	# One freak room should not blur the rest, so go by the second heaviest.
 	var worst: Array = cost[mini(1, cost.size() - 1)]
