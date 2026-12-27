@@ -113,12 +113,18 @@ static func get_mat(name: String, variant := "") -> Material:
 	var which: String = params.get("_shader", "")
 	if which == "":
 		which = variant
+	var compat_local := false
+	if which == "local" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		which = ""
+		compat_local = true
 	var path := "res://src/shaders/surface%s.gdshader" % ("" if which == "" else "_" + which)
 	if not _shaders.has(path):
 		_shaders[path] = load(path)
 	var m := ShaderMaterial.new()
 	m.resource_name = name
 	m.shader = _shaders[path]
+	if compat_local:
+		m.set_shader_parameter("local_space", true)
 	m.set_shader_parameter("tex_a", load("res://assets/tex/%s_a.webp" % tex))
 	m.set_shader_parameter("tex_n", load("res://assets/tex/%s_n.webp" % tex))
 	m.set_shader_parameter("tile", TILE[tex])
@@ -145,6 +151,9 @@ static func _glass(name: String, variant: String) -> Material:
 	m.metallic_specular = 0.9
 	m.roughness = 0.04
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission = Color.BLACK
+	m.emission_energy_multiplier = 0.0
 	if name == "glass_dirty":
 		m.albedo_color = Color(0.5, 0.52, 0.5, 0.55)
 		m.roughness = 0.38
@@ -159,6 +168,7 @@ static func _glass(name: String, variant: String) -> Material:
 		m.albedo_color = Color(0.6, 0.02, 0.04, 0.45)
 		m.emission_enabled = true
 		m.emission = Color(0.5, 0.01, 0.02)
+		m.emission_energy_multiplier = 1.0
 	return m
 
 
@@ -218,12 +228,18 @@ static func forget() -> void:
 static func set_dissolve(mi: MeshInstance3D, active: bool) -> void:
 	if not is_instance_valid(mi) or mi.mesh == null:
 		return
-	var from_suffix := "surface_local.gdshader" if active else "surface_dissolve.gdshader"
 	var to_variant := "dissolve" if active else "local"
+	var matches := func(sh: Shader) -> bool:
+		if sh == null:
+			return false
+		var p := sh.resource_path
+		if active:
+			return p.ends_with("surface_local.gdshader") or p.ends_with("surface.gdshader")
+		return p.ends_with("surface_dissolve.gdshader")
 	var ov := mi.material_override as ShaderMaterial
-	if ov and ov.resource_name != "" and ov.shader and ov.shader.resource_path.ends_with(from_suffix):
+	if ov and ov.resource_name != "" and matches.call(ov.shader):
 		mi.material_override = get_mat(ov.resource_name, to_variant)
 	for i in mi.mesh.get_surface_count():
 		var m := mi.get_active_material(i) as ShaderMaterial
-		if m and m.resource_name != "" and m.shader and m.shader.resource_path.ends_with(from_suffix):
+		if m and m.resource_name != "" and matches.call(m.shader):
 			mi.set_surface_override_material(i, get_mat(m.resource_name, to_variant))

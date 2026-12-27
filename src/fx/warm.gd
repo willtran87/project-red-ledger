@@ -97,15 +97,22 @@ static func run(level: Level, frames := 6, step := Callable()) -> void:
 
 
 static var _web_warmed := false
+static var _web_warmed_ember := false
+static var _web_warmed_water := false
+static var _web_warmed_ground := false
 
 
-## WebGL 2 shader warm-up: pre-compiles all gameplay shader/geometry/lighting
-## permutations (including MultiMesh, Skeleton3D, shadow, glass, decals, and FX)
-## once per session behind the loading screen in 3 parallel submission batches
-## so KHR_parallel_shader_compile compiles programs concurrently across GPU worker
-## threads, avoiding ANGLE D3D11 linkProgram stalls during gameplay.
+## WebGL 2 shader warm-up: pre-compiles gameplay shader/geometry/lighting
+## permutations once per session behind the loading screen in parallel
+## submission batches so KHR_parallel_shader_compile compiles programs
+## concurrently across GPU worker threads, avoiding ANGLE D3D11 stalls.
+## Chapter-specific shaders (ember, water, ground) are warmed lazily on the
+## first chapter that uses them so Chapter I cold load stays minimal.
 static func _run_web(level: Level, step: Callable) -> void:
-	if _web_warmed:
+	var need_ember := Game.chapter >= 1 and not _web_warmed_ember
+	var need_water := not level.waters.is_empty() and not _web_warmed_water
+	var need_ground := Game.chapter == 4 and not _web_warmed_ground
+	if _web_warmed and not need_ember and not need_water and not need_ground:
 		if step.is_valid():
 			step.call(1.0)
 		return
@@ -121,30 +128,6 @@ static func _run_web(level: Level, step: Callable) -> void:
 	var fx: Node3D = Fx._root
 	var was := fx.process_mode
 	fx.process_mode = Node.PROCESS_MODE_ALWAYS
-	Fx.keep_textures()
-	# Temporary SpotLight3D (with shadow) + OmniLight3D so shadow-pass and lit-pass shader permutations compile upfront.
-	var sl := SpotLight3D.new()
-	sl.shadow_enabled = true
-	sl.spot_range = 8.0
-	sl.spot_angle = 55.0
-	sl.light_cull_mask = 1 << 16
-	root.add_child(sl)
-	sl.global_transform = Transform3D(from.basis, put.call(0.0, 1.4, 1.0))
-	sl.look_at(put.call(0.0, 0.0, 3.0), Vector3.UP)
-	var sl2 := SpotLight3D.new()
-	sl2.shadow_enabled = false
-	sl2.spot_range = 8.0
-	sl2.spot_angle = 55.0
-	sl2.light_cull_mask = 1 << 16
-	root.add_child(sl2)
-	sl2.global_transform = Transform3D(from.basis, put.call(-0.7, 1.3, 1.4))
-	sl2.look_at(put.call(0.0, 0.0, 3.0), Vector3.UP)
-	var ol := OmniLight3D.new()
-	ol.omni_range = 6.0
-	ol.light_cull_mask = 1 << 16
-	root.add_child(ol)
-	ol.global_position = put.call(0.6, 0.8, 2.2)
-
 	var box_mesh := BoxMesh.new()
 	box_mesh.size = Vector3.ONE * 0.16
 	var add_sample := func(mesh: Mesh, mat: Material, pos: Vector3, layer_bit: int, shadow := true, inst_params := {}) -> MeshInstance3D:
@@ -159,78 +142,90 @@ static func _run_web(level: Level, step: Callable) -> void:
 		mi.global_position = pos
 		return mi
 
-	var tasks: Array[Callable] = [
-		# Batch 1: world, instancing, skinned rig, lit variants.
-		func() -> void:
-			add_sample.call(box_mesh, Mats.get_mat("drywall", ""), put.call(-0.7, 0.2, 3.0), 1 << 16, true)
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			var mm_mesh := BoxMesh.new()
-			mm_mesh.size = Vector3.ONE * 0.14
-			mm_mesh.material = Mats.get_mat("paint_grey", "")
-			mm.mesh = mm_mesh
-			mm.instance_count = 2
-			mm.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(-0.12, 0, 0)))
-			mm.set_instance_transform(1, Transform3D(Basis.IDENTITY, Vector3(0.12, 0, 0)))
-			var mmi := MultiMeshInstance3D.new()
-			mmi.multimesh = mm
-			mmi.layers = 1 << 16
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(mmi)
-			mmi.global_position = put.call(-0.35, 0.2, 3.0)
-			var r := Rig.new(Mats.model("enemies/returned_mail", "local"))
-			root.add_child(r)
-			r.scale = Vector3.ONE * 0.25
-			r.global_position = put.call(0.0, -0.2, 3.2)
-			r.param("glow", Vector4(1, 0.8, 0.2, 1))
-			r.param("hit_flash", 0.4)
-			add_sample.call(box_mesh, Mats.get_mat("steel_dark", "local"), put.call(0.35, 0.2, 3.0), 1 << 16, true, {"glow": Vector4(1, 0.8, 0.2, 1), "hit_flash": 0.4})
-			add_sample.call(box_mesh, Mats.get_mat("steel_dark", "dissolve"), put.call(0.7, 0.2, 3.0), 1 << 16, true, {"dissolve": 0.35})
-			add_sample.call(box_mesh, Mats.get_mat("grate", ""), put.call(-0.5, -0.2, 3.0), 1 << 16, true)
-			add_sample.call(box_mesh, Mats.get_mat("char", ""), put.call(-0.2, -0.2, 3.0), 1 << 16, false)
-			add_sample.call(box_mesh, Mats.get_mat("gunmetal", "view"), put.call(0.4, 0.0, 2.2), 1 << 17, false),
-		# Batch 2: transparents, UI, chapter shaders, decals.
-		# glass_dirty omitted: Mats._glass() only changes albedo_color/roughness uniforms vs glass (same shader permutation).
-		func() -> void:
-			add_sample.call(box_mesh, Mats.get_mat("glass", ""), put.call(0.15, -0.2, 2.8), 1 << 16, false)
-			add_sample.call(box_mesh, Mats.get_mat("glass_broken", ""), put.call(0.65, -0.2, 2.8), 1 << 16, false)
-			var lbl := Label3D.new()
-			lbl.text = "W"
-			lbl.font = load("res://assets/fonts/Inter.woff2")
-			lbl.font_size = 32
-			lbl.pixel_size = 0.002
-			lbl.layers = 1 << 16
-			lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(lbl)
-			lbl.global_position = put.call(0.0, 0.45, 2.8)
-			var paths: Array[String] = ["res://src/shaders/orb.gdshader"]
-			if not level.waters.is_empty():
-				paths.append("res://src/shaders/water.gdshader")
-			if Game.chapter == 4:
-				paths.append("res://src/shaders/ground.gdshader")
-			var x := -0.4
-			for path: String in paths:
-				if ResourceLoader.exists(path):
+	var sl := SpotLight3D.new()
+	sl.shadow_enabled = true
+	sl.spot_range = 8.0
+	sl.spot_angle = 55.0
+	sl.light_cull_mask = 1 << 16
+	root.add_child(sl)
+	sl.global_transform = Transform3D(from.basis, put.call(0.0, 1.4, 1.0))
+	sl.look_at(put.call(0.0, 0.0, 3.0), Vector3.UP)
+	var ol := OmniLight3D.new()
+	ol.omni_range = 6.0
+	ol.light_cull_mask = 1 << 16
+	root.add_child(ol)
+	ol.global_position = put.call(0.6, 0.8, 2.2)
+
+	var warm_chapter_extras := func() -> void:
+		var x := -0.4
+		if need_ember:
+			add_sample.call(box_mesh, Mats.get_mat("char", ""), put.call(x, -0.45, 3.0), 1 << 16, false)
+			x += 0.4
+			_web_warmed_ember = true
+		if need_water and ResourceLoader.exists("res://src/shaders/water.gdshader"):
+			var sm_w := ShaderMaterial.new()
+			sm_w.shader = load("res://src/shaders/water.gdshader")
+			add_sample.call(box_mesh, sm_w, put.call(x, -0.45, 3.0), 1 << 16, false)
+			x += 0.4
+			_web_warmed_water = true
+		if need_ground and ResourceLoader.exists("res://src/shaders/ground.gdshader"):
+			var sm_g := ShaderMaterial.new()
+			sm_g.shader = load("res://src/shaders/ground.gdshader")
+			add_sample.call(box_mesh, sm_g, put.call(x, -0.45, 3.0), 1 << 16, false)
+			_web_warmed_ground = true
+
+	var tasks: Array[Callable] = []
+	if not _web_warmed:
+		Fx.keep_textures()
+		tasks = [
+			# Batch 1: world, skinned rig, dissolve/cut/view variants.
+			func() -> void:
+				add_sample.call(box_mesh, Mats.get_mat("drywall", ""), put.call(-0.7, 0.2, 3.0), 1 << 16, true)
+				var r := Rig.new(Mats.model("enemies/returned_mail", "local"))
+				root.add_child(r)
+				r.scale = Vector3.ONE * 0.25
+				r.global_position = put.call(0.0, -0.2, 3.2)
+				r.param("glow", Vector4(1, 0.8, 0.2, 1))
+				r.param("hit_flash", 0.4)
+				add_sample.call(box_mesh, Mats.get_mat("steel_dark", "dissolve"), put.call(0.7, 0.2, 3.0), 1 << 16, true, {"dissolve": 0.35})
+				add_sample.call(box_mesh, Mats.get_mat("grate", ""), put.call(-0.5, -0.2, 3.0), 1 << 16, true)
+				add_sample.call(box_mesh, Mats.get_mat("gunmetal", "view"), put.call(0.4, 0.0, 2.2), 1 << 17, false),
+			# Batch 2: transparents, UI, orb, optional chapter shaders, decals.
+			func() -> void:
+				add_sample.call(box_mesh, Mats.get_mat("glass", ""), put.call(0.15, -0.2, 2.8), 1 << 16, false)
+				var lbl := Label3D.new()
+				lbl.text = "W"
+				lbl.font = load("res://assets/fonts/Inter.woff2")
+				lbl.font_size = 32
+				lbl.pixel_size = 0.002
+				lbl.layers = 1 << 16
+				lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(lbl)
+				lbl.global_position = put.call(0.0, 0.45, 2.8)
+				if ResourceLoader.exists("res://src/shaders/orb.gdshader"):
 					var sm := ShaderMaterial.new()
-					sm.shader = load(path)
-					add_sample.call(box_mesh, sm, put.call(x, -0.45, 3.0), 1 << 16, false)
-					x += 0.4
-			var floor_q := BoxMesh.new()
-			floor_q.size = Vector3(1.2, 0.04, 0.6)
-			add_sample.call(floor_q, Mats.get_mat("concrete", ""), put.call(0.0, -0.65, 3.0), 1 << 16, false)
-			Fx.decal("hole", put.call(-0.25, -0.63, 3.0), Vector3.UP, 0.35, 0.0, 0.0)
-			Fx.decal("denied", put.call(0.25, -0.63, 3.0), Vector3.UP, 0.35, 0.0, 0.5),
-		# Batch 3: FX particles & combat effects.
-		func() -> void:
-			Fx.burst("spark", put.call(-0.6, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.burst("dust", put.call(-0.3, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.burst("paper", put.call(0.0, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.burst("smoke", put.call(0.3, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.burst("glass", put.call(0.6, 0.5, 3.0), Vector3.UP, 0.5)
-			Fx.tracer(put.call(-0.6, 0.0, 3.0), put.call(0.6, 0.0, 3.0), Color.WHITE, 0.05, 1.0)
-			Fx.ring(put.call(0.0, 0.0, 3.0), Vector3.UP, 0.6, Color.WHITE, 1.0)
-			Fx.flash(put.call(0.0, 0.4, 3.0), Color.WHITE, 1.0, 4.0, 1.0),
-	]
+					sm.shader = load("res://src/shaders/orb.gdshader")
+					add_sample.call(box_mesh, sm, put.call(-0.8, -0.45, 3.0), 1 << 16, false)
+				warm_chapter_extras.call()
+				var floor_q := BoxMesh.new()
+				floor_q.size = Vector3(1.2, 0.04, 0.6)
+				add_sample.call(floor_q, Mats.get_mat("concrete", ""), put.call(0.0, -0.65, 3.0), 1 << 16, false)
+				Fx.decal("hole", put.call(-0.25, -0.63, 3.0), Vector3.UP, 0.35, 0.0, 0.0)
+				Fx.decal("denied", put.call(0.25, -0.63, 3.0), Vector3.UP, 0.35, 0.0, 0.5),
+			# Batch 3: FX particles & combat effects.
+			func() -> void:
+				Fx.burst("spark", put.call(-0.6, 0.5, 3.0), Vector3.UP, 0.5)
+				Fx.burst("dust", put.call(-0.3, 0.5, 3.0), Vector3.UP, 0.5)
+				Fx.burst("paper", put.call(0.0, 0.5, 3.0), Vector3.UP, 0.5)
+				Fx.burst("smoke", put.call(0.3, 0.5, 3.0), Vector3.UP, 0.5)
+				Fx.burst("glass", put.call(0.6, 0.5, 3.0), Vector3.UP, 0.5)
+				Fx.tracer(put.call(-0.6, 0.0, 3.0), put.call(0.6, 0.0, 3.0), Color.WHITE, 0.05, 1.0)
+				Fx.ring(put.call(0.0, 0.0, 3.0), Vector3.UP, 0.6, Color.WHITE, 1.0)
+				Fx.flash(put.call(0.0, 0.4, 3.0), Color.WHITE, 1.0, 4.0, 1.0),
+		]
+	else:
+		tasks = [warm_chapter_extras]
+
 	var total := tasks.size()
 	for i in total:
 		tasks[i].call()

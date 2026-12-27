@@ -26,7 +26,7 @@ func _ready() -> void:
 	static_props.append(_put("props/desk_lamp", 2.25, -2.85, 200, 0.75))
 	_phone = _put("props/desk_phone", 1.05, -2.5, 170, 0.75)
 	static_props.append(_phone)
-	var st := Mats.model("weapons/claim_stamp", "local")
+	var st := Mats.model("weapons/claim_stamp")
 	for n: String in ["hand_r", "plate_approved"]:
 		var h := st.find_child(n, true, false) as Node3D
 		if h:
@@ -62,6 +62,8 @@ func _ready() -> void:
 	night.light_color = Color("86a6dc")
 	night.light_energy = 0.5
 	night.shadow_enabled = true
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		night.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	night.rotation = Vector3(deg_to_rad(-32), deg_to_rad(196), 0)
 	add_child(night)
 	_flash = OmniLight3D.new()

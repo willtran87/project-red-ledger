@@ -158,11 +158,15 @@ void fragment() {
 	AO = ao * mix(0.35, 1.0, COLOR.g);
 	AO_LIGHT_AFFECT = 0.35;
 	float up = wnrm.y;
-#ifdef WORLD_STATIC
+#if defined(WORLD_STATIC) && CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	EMISSION = col * fill_light * (0.62 + 0.38 * up) * AO + emi * COLOR.a * power;
 #else
-	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float rim2 = rim * rim;
-	EMISSION = col * fill_light * (0.62 + 0.38 * up) * AO + emi * COLOR.a * power + glow.rgb * glow.a * (0.05 + rim2) + vec3(1.0, 0.9, 0.8) * hit_flash * (0.16 + 1.1 * rim2);
+	vec3 em_out = col * fill_light * (0.62 + 0.38 * up) * AO + emi * COLOR.a * power;
+	if (glow.a > 0.001 || hit_flash > 0.001) {
+		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float rim2 = rim * rim;
+		em_out += glow.rgb * glow.a * (0.05 + rim2) + vec3(1.0, 0.9, 0.8) * hit_flash * (0.16 + 1.1 * rim2);
+	}
+	EMISSION = em_out;
 #endif
 }
