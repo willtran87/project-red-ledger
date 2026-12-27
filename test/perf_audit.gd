@@ -31,6 +31,10 @@ func _run() -> void:
 	print("====================================================================")
 
 	# 1. Title Room
+	if _do_assert:
+		var gp_chk := Fx._particles(1, 0.5, 1.0)
+		_check(gp_chk.layers == (1 << 18) and (gp_chk.layers & 0xFFFF) == 0, "Fx._particles() must use layer 1<<18 (disjoint from Decal.cull_mask 0xFFFF), got 0x%x" % gp_chk.layers)
+		gp_chk.free()
 	var tr_t0 := Time.get_ticks_msec()
 	var tr: Node3D = load("res://src/ui/title_room.gd").new()
 	get_tree().root.add_child(tr)

@@ -1762,6 +1762,7 @@ func storm(room: String, opt := {}) -> void:
 	q.material = s
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # see-through, so it never did, but every lamp it fell past kept looking
+	p.layers = 1 << 18  # unshaded rain never needs decals
 	p.position = Vector3(r.aabb.get_center().x, r.y + r.h, r.aabb.get_center().y)
 	p.visibility_aabb = AABB(Vector3(-r.aabb.size.x * 0.5, -r.h, -r.aabb.size.y * 0.5), Vector3(r.aabb.size.x, r.h, r.aabb.size.y))
 	r.node.add_child(p)

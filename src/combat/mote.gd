@@ -27,14 +27,20 @@ func _ready() -> void:
 		c.height = 0.016
 		c.radial_segments = 14
 		var s := StandardMaterial3D.new()
-		s.albedo_color = Color("5a0a10")
-		s.emission_enabled = true
-		s.emission = Color("ff4040")
-		s.emission_energy_multiplier = 5.0
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			s.disable_receive_shadows = true
+			s.albedo_color = Color("ff4040") * 5.0
+		else:
+			s.albedo_color = Color("5a0a10")
+			s.emission_enabled = true
+			s.emission = Color("ff4040")
+			s.emission_energy_multiplier = 5.0
 		c.material = s
 		_mesh = c
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh
+	mi.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	if randf() < 0.35:

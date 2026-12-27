@@ -23,6 +23,10 @@ func _ready() -> void:
 		t.font = load("res://assets/fonts/DejaVuSansMono.woff2")
 		t.font_size = 40
 		t.pixel_size = 0.00035
+		t.outline_size = 0
+		t.double_sided = false
+		t.alpha_cut = Label3D.ALPHA_CUT_DISABLED
+		t.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		t.modulate = Color(0.1, 0.1, 0.12)
 		t.shaded = true
 		t.rotation.x = -PI * 0.5

@@ -150,6 +150,7 @@ func _particles(n: int, life: float, reach: float) -> GPUParticles3D:
 	p.visibility_aabb = AABB(Vector3.ONE * -reach, Vector3.ONE * reach * 2.0)
 	p.fixed_fps = 30  # and smoothed in between
 	p.interpolate = true
+	p.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF), inside Lamp light_cull_mask (0xF << 16)
 	return p
 
 
@@ -229,11 +230,15 @@ func _scraps(n: int, speed: float, life: float, size: float, burn := Color.BLACK
 	var m := _process_mat(75.0, speed * 0.2, speed, 4.2)
 	m.damping_min = 2.2
 	m.damping_max = 4.5
-	m.turbulence_enabled = true
-	m.turbulence_noise_strength = 2.2
-	m.turbulence_noise_scale = 1.6
-	m.turbulence_influence_min = 0.05
-	m.turbulence_influence_max = 0.16
+	if Game.is_web():
+		m.tangential_accel_min = -1.8
+		m.tangential_accel_max = 1.8
+	else:
+		m.turbulence_enabled = true
+		m.turbulence_noise_strength = 2.2
+		m.turbulence_noise_scale = 1.6
+		m.turbulence_influence_min = 0.05
+		m.turbulence_influence_max = 0.16
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	m.emission_sphere_radius = 0.18
 	p.process_material = m
