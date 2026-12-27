@@ -15,6 +15,7 @@ func _ready() -> void:
 	set_meta("small", true)
 	_model = Mats.model("props/suppression_cylinder", "local")
 	add_child(_model)
+	set_physics_process(false)
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		mi.layers = 1 << 16
 	var cs := CollisionShape3D.new()
@@ -51,6 +52,7 @@ func hurt(amount: float, info: Dictionary) -> void:
 	if hp <= 0.0:
 		_fuse = 0.09 if info.get("kind", "") == "blast" else 0.02
 		set_meta("by", info.get("by"))
+		set_physics_process(true)
 
 
 func _physics_process(dt: float) -> void:

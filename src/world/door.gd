@@ -36,6 +36,7 @@ func setup(d: Dictionary, o: Dictionary, b: Builder) -> void:
 	basis = d.basis
 	var look: String = o.get("look", {"service": "service", "plant": "service", "exec": "exec", "machine": "machine", "archive": "service", "yard": "service"}.get(b.rooms[d.a].style, "office"))
 	_shutter = look == "shutter"
+	var door_layers: int = (b.rooms[d.a].layer if b.rooms.has(d.a) else 0xFFFF) | (b.rooms[d.b].layer if b.rooms.has(d.b) else 0xFFFF)
 	var n := 1 if _shutter else 2
 	for i in n:
 		var l := AnimatableBody3D.new()
@@ -46,7 +47,7 @@ func setup(d: Dictionary, o: Dictionary, b: Builder) -> void:
 		var w := width / n
 		var g := Geo.new()
 		_panel(g, look, w, height, i)
-		for mi in g.build(l, 0xFFFF, true):
+		for mi in g.build(l, door_layers | (1 << 16), true):
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
@@ -64,6 +65,10 @@ func setup(d: Dictionary, o: Dictionary, b: Builder) -> void:
 		l.light_color = c
 		l.light_energy = 1.6
 		l.omni_range = 5.0
+		l.light_cull_mask = door_layers | (0xF << 16)
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 18.0
+		l.distance_fade_length = 4.0
 		l.position = Vector3(0, height * 0.75, 0.6)
 		add_child(l)
 		var l2 := l.duplicate()
@@ -195,27 +200,30 @@ func _physics_process(dt: float) -> void:
 	var c := global_position + Vector3.UP
 	var p := lv.player
 	var reach := 2.6 + width * 0.3
-	var close := p.alive and p.global_position.distance_to(global_position) < reach
-	if close and not sealed:
-		if key != "":
-			if p.keys.has(key):
-				Sfx.play("door_unlock")
-				Game.toast.emit("%s access accepted" % String(NAMES[key]).capitalize())
-				unlock(true)
-				lv.do("door_" + id)
-			elif _nag <= 0.0:
-				_nag = 4.0
+	var reach2 := reach * reach
+	var close := false
+	if visible or _k != _want:
+		close = p.alive and p.global_position.distance_squared_to(global_position) < reach2
+		if close and not sealed:
+			if key != "":
+				if p.keys.has(key):
+					Sfx.play("door_unlock")
+					Game.toast.emit("%s access accepted" % String(NAMES[key]).capitalize())
+					unlock(true)
+					lv.do("door_" + id)
+				elif _nag <= 0.0:
+					_nag = 4.0
+					Sfx.at("door_locked", c)
+					Game.toast.emit("Needs %s access" % NAMES[key])
+			elif locked and _nag <= 0.0 and p.global_position.distance_squared_to(global_position) < 3.24:
+				_nag = 5.0
 				Sfx.at("door_locked", c)
-				Game.toast.emit("Needs %s access" % NAMES[key])
-		elif locked and _nag <= 0.0 and p.global_position.distance_to(global_position) < 1.8:
-			_nag = 5.0
-			Sfx.at("door_locked", c)
-			Game.toast.emit(opt.get("say", "Locked"))
+				Game.toast.emit(opt.get("say", "Locked"))
 	if not locked and not sealed and key == "":
 		near = close
 		if not near:
 			for e in lv.enemies:
-				if e.awake() and e.state != Enemy.ARRIVE and e.global_position.distance_squared_to(global_position) < reach * reach:
+				if e.awake() and e.state != Enemy.ARRIVE and e.global_position.distance_squared_to(global_position) < reach2:
 					near = true
 					break
 	var want := 1.0 if near or (opt.get("stay", false) and not sealed) else 0.0

@@ -485,6 +485,9 @@ func _cull(force := false) -> void:
 	var see: Dictionary = _pvs.get(r.id, {})
 	for o in b.order:
 		o.node.visible = see.has(o.id)
+	for d: Door in doors.values():
+		if is_instance_valid(d):
+			d.visible = see.has(d.rooms[0]) or see.has(d.rooms[1])
 	for e in enemies:
 		if is_instance_valid(e) and e.state == Enemy.SLEEP:
 			if e._room == "":
@@ -690,6 +693,11 @@ func troffer(room: String, x: float, z: float, col := Color("fff0dc"), e := 2.2,
 	var r: Builder.Room = b.rooms[room]
 	var l := lamp(room, Lamp.troffer(r, Vector3(x, r.y + r.h, z), col, e, opt.get("long", true), opt.get("turned", false), opt.get("shadow", true)))
 	l.mode = opt.get("mode", Lamp.STEADY)
+	if not _props.has(room):
+		_props[room] = []
+	for ch in l.get_children():
+		if ch is MeshInstance3D and ch.get_meta("merge_static", false):
+			_props[room].append(ch)
 	_fitting(room, l, Vector3(1.24, 0.08, 0.64) if opt.get("long", true) else Vector3(0.64, 0.08, 0.64))
 	return l
 
@@ -713,7 +721,11 @@ func dummy_troffer(room: String, x: float, z: float, turned := false, on := true
 	l.position = Vector3(x, r.y + r.h, z)
 	r.node.add_child(l)
 	g.box("paint_white", Transform3D(Basis(), Vector3(0, -0.012, 0)), s, 0.004, "", "+y")
-	g.build(l, r.layer, false)
+	if not _props.has(room):
+		_props[room] = []
+	for fm in g.build(l, r.layer, false):
+		fm.set_meta("merge_static", true)
+		_props[room].append(fm)
 	var f := Geo.new()
 	f.rect("lamp_white" if on else "lamp_dead", Vector3(-s.x * 0.46, -0.029, -s.z * 0.46), Vector3(s.x * 0.92, 0, 0), Vector3(0, 0, s.z * 0.92))
 	l.shell = f.build(l, r.layer, false)[0]
@@ -782,7 +794,11 @@ func sign_(room: String, words: String, pos: Vector3, deg: float, h := 0.3, mat 
 	var bs := Basis(Vector3.UP, deg_to_rad(deg))
 	var g := Geo.new()
 	g.box(mat, Transform3D(bs, pos), Vector3(w + h * 0.8, h * (0.75 + 0.62 * n), 0.03), 0.006)
-	g.build(r.node, r.layer)
+	if not _props.has(room):
+		_props[room] = []
+	for sm in g.build(r.node, r.layer, false):
+		sm.set_meta("merge_static", true)
+		_props[room].append(sm)
 	text(room, words, pos + bs.z * 0.018, deg, h * 0.55, col)
 
 
@@ -813,9 +829,10 @@ func item(room: String, name: String, x: float, z: float, opt := {}) -> Pickup:
 	var p := Pickup.new()
 	p.what = name
 	p.id = uid("i")
+	p.room_layer = b.rooms[room].layer
 	p.position = at(room, x, z, opt.get("up", 0.0))
 	p.opt = opt
-	add_child(p)
+	b.rooms[room].node.add_child(p)
 	pickups.append(p)
 	if p.counts():
 		tally.items_total += 1
@@ -876,10 +893,11 @@ func phone(room: String, x: float, z: float, up: float, deg: float, lines: Array
 	var p := Phone.new()
 	p.id = uid("p")
 	p.lines = lines
+	p.room_layer = b.rooms[room].layer
 	p.position = at(room, x, z, up)
 	p.rotation.y = deg_to_rad(deg)
 	p.opt = opt
-	add_child(p)
+	b.rooms[room].node.add_child(p)
 	usables.append(p)
 	return p
 
@@ -888,10 +906,11 @@ func paper(room: String, x: float, z: float, up: float, deg: float, doc: String,
 	var p := Paper.new()
 	p.doc = doc
 	p.id = uid("d")
+	p.room_layer = b.rooms[room].layer
 	p.opt = opt
 	p.position = at(room, x, z, up)
 	p.rotation.y = deg_to_rad(deg)
-	add_child(p)
+	b.rooms[room].node.add_child(p)
 	usables.append(p)
 	return p
 
@@ -902,7 +921,7 @@ func barrel(room: String, x: float, z: float, name := "") -> void:
 	k.id = name if name != "" else uid("b")
 	k.position = at(room, x, z)
 	k.rotation.y = randf() * TAU
-	add_child(k)
+	b.rooms[room].node.add_child(k)
 	barrels.append(k)
 
 
@@ -1395,8 +1414,10 @@ func _mercy(e: Enemy, stamped: bool) -> void:
 	var p := Pickup.new()
 	p.what = {"staples": "staples_small", "fasteners": "fasteners_small", "toner": "toner_cell"}[worst]
 	p.id = uid("i")
+	var mr := b.room_at(g)
+	p.room_layer = mr.layer if mr else 0xFFFF
 	p.position = g
-	add_child(p)
+	(mr.node if mr else self).add_child(p)
 	pickups.append(p)
 
 

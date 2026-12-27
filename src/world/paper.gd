@@ -3,6 +3,7 @@ extends Usable
 ## A document worth reading. Lies there with a small light on it.
 
 var doc := ""
+var room_layer := 0xFFFF
 
 
 func _ready() -> void:
@@ -37,6 +38,10 @@ func _ready() -> void:
 	l.omni_range = 1.4
 	l.position.y = 0.45
 	l.light_specular = 0.1
+	l.light_cull_mask = room_layer | (0xF << 16)
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 18.0
+	l.distance_fade_length = 4.0
 	add_child(l)
 
 

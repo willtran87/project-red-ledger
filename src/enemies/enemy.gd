@@ -177,7 +177,8 @@ func _physics_process(dt: float) -> void:
 	_think -= dt
 	if state == SLEEP and _posed and _unseen():
 		if is_on_floor():
-			_dress(dt)
+			if flash > 0.0 or recoil > 0.0:
+				_dress(dt)
 			return
 	elif _think <= 0.0:
 		_think = 0.13 + randf() * 0.05

@@ -77,10 +77,13 @@ void fragment() {
 	col *= mix(tint, mix(vec3(1.0), tint, tint_metal), clamp(a.a * 2.0 - 1.0, 0.0, 1.0));
 
 	// Worn edges.
-	float wear = smoothstep(0.35, 0.65, COLOR.r * (0.45 + 0.9 * mid.r)) * wear_amount;
-	col = mix(col, wear_color * (0.7 + 0.6 * mid.g), wear);
-	metal = mix(metal, wear_metal, wear);
-	rough = mix(rough, 0.34, wear * 0.7);
+	float wear = 0.0;
+	if (wear_amount > 0.001) {
+		wear = smoothstep(0.35, 0.65, COLOR.r * (0.45 + 0.9 * mid.r)) * wear_amount;
+		col = mix(col, wear_color * (0.7 + 0.6 * mid.g), wear);
+		metal = mix(metal, wear_metal, wear);
+		rough = mix(rough, 0.34, wear * 0.7);
+	}
 
 	// Dirt settles where air does not move.
 	float grime = clamp(COLOR.b * (0.5 + 1.2 * mid.b), 0.0, 1.0);
@@ -88,9 +91,11 @@ void fragment() {
 	rough = mix(rough, 0.95, grime * 0.6);
 
 	// Wet below the flood line.
-	float wet = smoothstep(0.35, -0.1, wy - wet_height - 0.25 * mid.r);
-	col *= mix(1.0, 0.5, wet);
-	rough = mix(rough, 0.08 + 0.2 * mid.g, wet * 0.85);
+	if (wet_height > -90.0) {
+		float wet = smoothstep(0.35, -0.1, wy - wet_height - 0.25 * mid.r);
+		col *= mix(1.0, 0.5, wet);
+		rough = mix(rough, 0.08 + 0.2 * mid.g, wet * 0.85);
+	}
 
 	vec3 nm = vec3(n.rg, 1.0);
 
@@ -145,5 +150,11 @@ void fragment() {
 	AO = ao * mix(0.35, 1.0, COLOR.g);
 	AO_LIGHT_AFFECT = 0.35;
 	float up = wnrm.y;
-	EMISSION = col * fill_light * (0.62 + 0.38 * up) * AO + emi * COLOR.a * power + glow.rgb * glow.a * (0.05 + pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)) + vec3(1.0, 0.9, 0.8) * hit_flash * (0.16 + 1.1 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0));
+#ifdef WORLD_STATIC
+	EMISSION = col * fill_light * (0.62 + 0.38 * up) * AO + emi * COLOR.a * power;
+#else
+	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float rim2 = rim * rim;
+	EMISSION = col * fill_light * (0.62 + 0.38 * up) * AO + emi * COLOR.a * power + glow.rgb * glow.a * (0.05 + rim2) + vec3(1.0, 0.9, 0.8) * hit_flash * (0.16 + 1.1 * rim2);
+#endif
 }

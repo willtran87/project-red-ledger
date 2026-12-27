@@ -4,6 +4,7 @@ extends Usable
 
 var lines: Array = []
 var ringing := false
+var room_layer := 0xFFFF
 var _loop: AudioStreamPlayer3D
 var _light: OmniLight3D
 var _hand: Node3D
@@ -24,8 +25,13 @@ func _ready() -> void:
 	_light.light_color = Color("ff3030")
 	_light.omni_range = 3.2
 	_light.position = Vector3(0, 0.25, 0.1)
+	_light.light_cull_mask = room_layer | (0xF << 16)
+	_light.distance_fade_enabled = true
+	_light.distance_fade_begin = 18.0
+	_light.distance_fade_length = 4.0
 	_light.visible = false
 	add_child(_light)
+	set_process(false)
 	if opt.get("now", false):
 		ring()
 
@@ -34,6 +40,7 @@ func ring() -> void:
 	if used or ringing:
 		return
 	ringing = true
+	set_process(true)
 	_loop = Sfx.loop("phone_ring_loop", self, 4.0, 1.6)
 	if _loop.stream:
 		_loop.play()
@@ -72,6 +79,7 @@ func _put_down() -> void:
 
 func stop() -> void:
 	ringing = false
+	set_process(false)
 	if _loop and is_instance_valid(_loop):
 		_loop.queue_free()
 	_light.visible = false

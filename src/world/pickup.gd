@@ -19,6 +19,7 @@ const TONE := {"ammo": Color("ffd08a"), "heal": Color("ffffff"), "over": Color("
 var what := "staples_small"
 var id := ""
 var opt := {}
+var room_layer := 0xFFFF
 var _spin: Node3D
 var _t := randf() * 6.0
 var _weapon := false
@@ -71,10 +72,13 @@ func _ready() -> void:
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 22.0
 		l.distance_fade_length = 6.0
+		l.light_cull_mask = room_layer | (0xF << 16)
 		add_child(l)
 
 
 func _process(dt: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_t += dt
 	_spin.rotation.y += dt * 1.3
 	_spin.position.y = 0.12 + 0.05 * sin(_t * 2.0) + _lift

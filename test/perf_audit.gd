@@ -92,6 +92,8 @@ func _assert_scene(label: String, m: Dictionary, renderer: String) -> void:
 			_check(m.cam_near >= 0.1, "%s cam.near=%.3f < 0.1 under gl_compatibility" % [label, m.cam_near])
 		if label != "TITLE" and int(Game.settings.quality) <= 2:
 			_check(m.vis_shadow_lights <= 4, "%s has %d visible shadow lights (>4) under gl_compatibility" % [label, m.vis_shadow_lights])
+		if label != "TITLE" and m.lights.OmniLight3D > 10:
+			_check(m.vis_omni < m.lights.OmniLight3D, "%s has all %d OmniLight3Ds visible (PVS culling regressed)" % [label, m.lights.OmniLight3D])
 	_check(m.enemy_discard_surfaces == 0, "%s has %d live enemy surfaces using a discard shader" % [label, m.enemy_discard_surfaces])
 	_check(m.unseen_sleep_vis == 0, "%s has %d visible sleeping enemies in culled rooms" % [label, m.unseen_sleep_vis])
 
@@ -111,6 +113,10 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 	var shaders := {}
 	var lights := {"AreaLight3D": 0, "SpotLight3D": 0, "OmniLight3D": 0, "DirectionalLight3D": 0}
 	var vis_shadow_lights := 0
+	var vis_omni := 0
+	var vis_doors := 0
+	var total_doors := 0
+	var vis_surf := 0
 	var zero_shadow_lights := 0
 	var decals := 0
 	var gpu_parts := 0
@@ -141,10 +147,16 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 			decals += 1
 		elif n is GPUParticles3D:
 			gpu_parts += 1
+		elif n is Door:
+			total_doors += 1
+			if n.is_visible_in_tree():
+				vis_doors += 1
 		elif n is Light3D:
 			var lc := n.get_class()
 			if lights.has(lc):
 				lights[lc] += 1
+			if lc == "OmniLight3D" and n.is_visible_in_tree():
+				vis_omni += 1
 			if n.visible and n.shadow_enabled:
 				vis_shadow_lights += 1
 				if n.light_energy <= 0.0001:
@@ -163,6 +175,8 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 			var casts := mmi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var sc := mm.mesh.get_surface_count()
 			surfaces += sc
+			if mmi.is_visible_in_tree():
+				vis_surf += sc
 			if casts:
 				shadow_surfaces += sc
 			var m_tris := 0
@@ -199,6 +213,8 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 			var in_enemy := _has_ancestor_script(mi, "Enemy")
 			var sc := mi.mesh.get_surface_count()
 			surfaces += sc
+			if mi.is_visible_in_tree():
+				vis_surf += sc
 			if casts:
 				shadow_surfaces += sc
 			var m_tris := 0
@@ -239,8 +255,8 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 	print("SCENE %-5s | rooms=%2d | build_ms=%4d | meshes=%4d mm=%3d | surf=%4d (shad=%4d) | tris=%7d (shad=%7d) | verts=%7d (%.2f v/t) | non_idx=%d" % [
 		label, rooms, build_ms, meshes, mm_nodes, surfaces, shadow_surfaces, tris, shadow_tris, verts, vt, non_indexed
 	])
-	print("  LIGHTS %-5s | Area=%2d Spot=%2d Omni=%2d Dir=%d | vis_shad=%2d zero_e_shad=%d | decals=%3d gpupart=%2d" % [
-		label, lights.AreaLight3D, lights.SpotLight3D, lights.OmniLight3D, lights.DirectionalLight3D, vis_shadow_lights, zero_shadow_lights, decals, gpu_parts
+	print("  LIGHTS %-5s | Area=%2d Spot=%2d Omni=%2d (vis=%2d) Dir=%d | vis_shad=%2d zero_e_shad=%d | doors=%d/%d vis_surf=%4d | decals=%3d gpupart=%2d" % [
+		label, lights.AreaLight3D, lights.SpotLight3D, lights.OmniLight3D, vis_omni, lights.DirectionalLight3D, vis_shadow_lights, zero_shadow_lights, vis_doors, total_doors, vis_surf, decals, gpu_parts
 	])
 	print("  MATS   %-5s | %s | enemy_local_dissolve=%d (ember/cut=%d) | sleep=%d (hid=%d unseen_vis=%d) | cam_near=%.2f | shaders(%d): %s" % [
 		label, str(mat_types), enemy_discard_surfaces, enemy_ember_cut_surfaces, sleep_total, sleep_hidden, unseen_sleep_vis, cam_near, sh_list.size(), ", ".join(sh_list)
@@ -249,6 +265,7 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 		"meshes": meshes, "surfaces": surfaces, "shadow_surfaces": shadow_surfaces,
 		"tris": tris, "shadow_tris": shadow_tris, "verts": verts, "non_indexed": non_indexed,
 		"lights": lights, "vis_shadow_lights": vis_shadow_lights, "zero_shadow_lights": zero_shadow_lights,
+		"vis_omni": vis_omni, "vis_doors": vis_doors, "total_doors": total_doors, "vis_surf": vis_surf,
 		"enemy_discard_surfaces": enemy_discard_surfaces, "shaders": sh_list, "build_ms": build_ms,
 		"unseen_sleep_vis": unseen_sleep_vis, "cam_near": cam_near,
 	}

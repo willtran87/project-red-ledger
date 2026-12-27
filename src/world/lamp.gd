@@ -4,11 +4,17 @@ extends Node3D
 
 enum { STEADY, FLICKER, DYING, OFF, PULSE, ALARM }
 
-var mode := STEADY
+var mode := STEADY:
+	set(v):
+		mode = v
+		_sync_process()
 var energy := 1.0
 var light: Light3D
 var shell: MeshInstance3D
-var level := 1.0  ## what the building is giving it, 0 to 1
+var level := 1.0:  ## what the building is giving it, 0 to 1
+	set(v):
+		level = v
+		_sync_process()
 var _t := randf() * 50.0
 var _now := 1.0
 var _spin: Node3D
@@ -39,6 +45,14 @@ static func _light(l: Light3D, col: Color, e: float, r: Builder.Room, shadow: bo
 	l.shadow_blur = 1.4
 
 
+func _ready() -> void:
+	_sync_process()
+
+
+func _sync_process() -> void:
+	set_process(mode != STEADY or twin != null or broken or absf(_now - level) >= 0.001)
+
+
 ## Shot out. to: how much of it is left, as long as the building has power.
 func damage(to: float) -> void:
 	if broken:
@@ -46,6 +60,7 @@ func damage(to: float) -> void:
 	broken = true
 	_cap = to
 	set_energy(_now)
+	_sync_process()
 
 
 func set_energy(k: float) -> void:
@@ -59,6 +74,7 @@ func set_energy(k: float) -> void:
 		twin.visible = k > 0.01 and _far > 0.01
 	if shell:
 		shell.set_instance_shader_parameter("power", k * (0.35 if broken else 1.0))
+	_sync_process()
 
 
 func _process(dt: float) -> void:
@@ -77,6 +93,7 @@ func _process(dt: float) -> void:
 	match mode:
 		STEADY:
 			if absf(_now - level) < 0.001 and not moved and not (broken and _cap > 0.0):
+				_sync_process()
 				return
 		OFF:
 			k = 0.0
@@ -104,7 +121,9 @@ static func troffer(r: Builder.Room, at: Vector3, col := Color("fff0dc"), e := 1
 	var size := Vector2(1.2, 0.6) if long else Vector2(0.6, 0.6)
 	var g := Geo.new()
 	g.box("paint_white", Transform3D(Basis(), Vector3(0, -0.012, 0)), Vector3(size.x + 0.04, 0.03, size.y + 0.04), 0.004, "", "+y")
-	g.build(l, r.layer, false)
+	var frame_meshes := g.build(l, r.layer, false)
+	for fm in frame_meshes:
+		fm.set_meta("merge_static", true)
 	var f := Geo.new()
 	f.rect("lamp_white", Vector3(-size.x * 0.48, -0.029, -size.y * 0.46), Vector3(size.x * 0.96, 0, 0), Vector3(0, 0, size.y * 0.92))
 	l.shell = f.build(l, r.layer, false)[0]
