@@ -49,6 +49,7 @@ func _ready() -> void:
 			var h := m.find_child(n, true, false) as Node3D
 			if h:
 				h.visible = false
+				h.queue_free()
 		m.scale = Vector3.ONE * 1.35
 		m.rotation = Vector3(0.0, PI * 0.5, 0.25)
 		m.position = Vector3(0, 0.75, 0)

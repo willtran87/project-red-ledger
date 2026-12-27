@@ -67,6 +67,7 @@ var _crash_frame := -1
 var wet := {}  ## rooms with water on the floor, and how high it was to begin with
 var _ground_t := -1.0
 const COMPAT_SHADOW_MAX := [0, 3, 4, 6]
+const WEB_SHADOW_MAX := [0, 2, 3, 4]
 var _shad_t := 0.0
 var _shad_cam := Vector3(1e9, 1e9, 1e9)
 var _props := {}  ## room id -> [Node3D]
@@ -174,11 +175,8 @@ func _merge_static_props() -> void:
 				inst_candidates.append(n)
 		if room_batch.size() >= 1:
 			MeshMerge.merge_nodes(r.node, room_batch, "room_props")
-		if inst_candidates.size() >= 2:
+		if inst_candidates.size() >= 1:
 			PropInstancer.batch_room(r.node, inst_candidates)
-		for n: Node3D in inst_candidates:
-			if is_instance_valid(n) and n.visible and not PropInstancer.has_instanced_mesh(n) and not n.get_meta("cond", false):
-				MeshMerge.merge_nodes(n, [n], "prop_m")
 
 
 func _notification(what: int) -> void:
@@ -253,11 +251,12 @@ func _update_compat_shadows(force := false) -> void:
 		return
 	_shad_cam = cp
 	var q: int = clampi(int(Game.settings.quality), 0, 3)
-	var budget: int = COMPAT_SHADOW_MAX[q]
+	var budget: int = WEB_SHADOW_MAX[q] if Game.is_web() else COMPAT_SHADOW_MAX[q]
 	var see: Dictionary = _vis_now if not _vis_now.is_empty() else _pvs.get(_room_now, {})
 	var cands: Array = []
 	for rid: String in lamps:
 		var room_vis := see.is_empty() or see.has(rid)
+		var in_cur := rid == _room_now
 		for l: Lamp in lamps[rid]:
 			if not is_instance_valid(l) or l.light == null or not l.get_meta("shadow", false):
 				continue
@@ -265,9 +264,13 @@ func _update_compat_shadows(force := false) -> void:
 				l.light.shadow_enabled = false
 				continue
 			var d2 := cp.distance_squared_to(l.global_position)
+			if d2 > 256.0:
+				l.light.shadow_enabled = false
+				continue
+			var score := d2 * (0.25 if in_cur else 1.0)
 			if l.light.shadow_enabled:
-				d2 *= 0.82
-			cands.append([d2, l.light])
+				score *= 0.82
+			cands.append([score, l.light])
 	cands.sort_custom(func(a: Array, z: Array) -> bool: return a[0] < z[0])
 	for i in cands.size():
 		(cands[i][1] as Light3D).shadow_enabled = i < budget
@@ -709,7 +712,8 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 	var solid: Variant = opt.get("solid", "box")
 	var none: bool = solid is String and solid == ""
 	var frail: bool = Breakable.can(name) and not opt.get("steady", false)
-	var no_shadow: bool = opt.get("noshadow", false) or (RenderingServer.get_current_rendering_method() == "gl_compatibility" and frail and Breakable.TABLE[name].get("light", false))
+	var flat_scatter := name in ["paper_drift", "paper_pile_a", "paper_pile_b", "paper_pile_c", "desk_clutter_a", "desk_clutter_b", "desk_clutter_c"]
+	var no_shadow: bool = opt.get("noshadow", false) or (RenderingServer.get_current_rendering_method() == "gl_compatibility" and (flat_scatter or (frail and Breakable.TABLE[name].get("light", false))))
 	fit(n, (1 << 16) if live else r.layer, live, no_shadow)
 	if not _props.has(room):
 		_props[room] = []
@@ -777,8 +781,36 @@ static func fit(n: Node3D, layers: int, live := false, noshadow := false) -> voi
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Solid in the shape of the model itself, and not of a box round it.
+## Solid in the shape of the model itself, with fast compound boxes for static
+## high-poly furniture where a box (or shelf + back column) matches gameplay identically.
 func mesh_shapes(body: StaticBody3D, n: Node3D) -> void:
+	var pname := str(n.get_meta("prop", ""))
+	if pname == "reading_table":
+		var bb := bounds(n)
+		var sh := BoxShape3D.new()
+		sh.size = bb.size.max(Vector3.ONE * 0.05)
+		var cs := CollisionShape3D.new()
+		cs.shape = sh
+		cs.position = bb.get_center()
+		body.add_child(cs)
+		return
+	if pname == "tube_station":
+		var bb := bounds(n)
+		var shelf_y := clampf(0.84, bb.position.y + 0.05, bb.end.y)
+		var lower := BoxShape3D.new()
+		lower.size = Vector3(bb.size.x, shelf_y - bb.position.y, bb.size.z).max(Vector3.ONE * 0.05)
+		var cs_lo := CollisionShape3D.new()
+		cs_lo.shape = lower
+		cs_lo.position = Vector3(bb.get_center().x, bb.position.y + lower.size.y * 0.5, bb.get_center().z)
+		body.add_child(cs_lo)
+		var back_d := bb.size.z * 0.33
+		var back := BoxShape3D.new()
+		back.size = Vector3(bb.size.x, bb.end.y - shelf_y, back_d).max(Vector3.ONE * 0.05)
+		var cs_bk := CollisionShape3D.new()
+		cs_bk.shape = back
+		cs_bk.position = Vector3(bb.get_center().x, shelf_y + back.size.y * 0.5, bb.position.z + back_d * 0.5)
+		body.add_child(cs_bk)
+		return
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if not mi.visible:
 			continue

@@ -1,6 +1,10 @@
 // Every solid surface in the game. Vertex colour: r edge wear, g occlusion, b grime, a emission.
 uniform sampler2D tex_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+uniform sampler2D tex_n : filter_linear_mipmap, repeat_enable;
+#else
 uniform sampler2D tex_n : filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
 uniform float tile = 1.0;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tint_metal = 0.0;
@@ -67,8 +71,13 @@ void fragment() {
 
 	// Large, slow variation so nothing reads as a repeated tile.
 	vec2 p = abs(wnrm.y) > 0.7 ? wpos.xz : (abs(wnrm.x) > 0.7 ? wpos.zy : wpos.xy);
-	vec3 big = texture(noise_tex, p * 0.071).rgb;
-	vec3 mid = texture(noise_tex, p * 0.43 + 0.3).rgb;
+	float lvl = ink_level * ink_amount;
+	vec3 big = vec3(0.5);
+	vec3 mid = vec3(0.5);
+	if (macro > 0.001 || wear_amount > 0.001 || lvl > 0.001 || wet_height > -90.0) {
+		big = texture(noise_tex, p * 0.071).rgb;
+		mid = texture(noise_tex, p * 0.43 + 0.3).rgb;
+	}
 	float m = big.b * 0.6 + mid.g * 0.4;
 	col *= mix(1.0, 0.62 + 0.76 * m, macro);
 	rough = clamp(rough + (m - 0.5) * macro * 0.35, 0.03, 1.0);
@@ -101,7 +110,6 @@ void fragment() {
 
 	// The ledger. Figures appear where the noise says, then run.
 	vec3 emi = emission * emission_energy;
-	float lvl = ink_level * ink_amount;
 	if (lvl > 0.001) {
 		vec4 ik = texture(ink_tex, UV / 3.1);
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY

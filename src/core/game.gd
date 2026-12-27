@@ -67,6 +67,8 @@ func _ready() -> void:
 	_load()
 	bind_all()
 	apply_settings()
+	if DisplayServer.get_name() != "headless":
+		get_viewport().size_changed.connect(_scale_render)
 
 
 func _process(dt: float) -> void:
@@ -222,6 +224,8 @@ func _scale_render() -> void:
 	var k := clampf(sqrt(target / maxf(size.x * size.y, 1.0)), 0.34, 1.0)
 	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	if compat:
+		if k >= 0.92:
+			k = 1.0
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		vp.scaling_3d_scale = k
 	else:

@@ -28,6 +28,16 @@ var _seen_tips := {}
 var show_map := false
 var _dirty_key := ""
 var _was_anim := false
+var _perf_on := false
+var _perf_t := 0.0
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F3:
+		_perf_on = not _perf_on
+		_perf_t = 0.0
+		_dirty_key = ""
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -162,6 +172,12 @@ func _process(dt: float) -> void:
 		or p.arms.tape_cd > 0.0 or p.dashes < 2.0 or has_open
 		or (_boss != null and is_instance_valid(_boss) and not _boss.dead())
 	)
+	if _perf_on:
+		_perf_t -= dt
+		if _perf_t <= 0.0:
+			_perf_t = 0.25
+			_dirty_key = ""
+			queue_redraw()
 	if anim:
 		_was_anim = true
 		_dirty_key = ""
@@ -237,6 +253,23 @@ func _draw() -> void:
 	_captions()
 	if show_map:
 		_map()
+	if _perf_on:
+		_perf(w)
+
+
+func _perf(w: float) -> void:
+	var fps := Engine.get_frames_per_second()
+	var ms := 1000.0 / maxf(fps, 1.0)
+	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var gpu := RenderingServer.get_video_adapter_name()
+	if gpu.length() > 42:
+		gpu = gpu.left(39) + "..."
+	var line := "%.0f FPS | %.1f ms | %d draws | %d prims | %s" % [fps, ms, draws, prims, gpu]
+	var f := Type.face(500, true)
+	var tw := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	draw_rect(Rect2(w - tw - 32, 14, tw + 20, 26), Color(0.02, 0.02, 0.03, 0.78))
+	draw_string(f, Vector2(w - tw - 22, 32), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("8dff8d"))
 
 
 func _health(at: Vector2, k: float) -> void:
