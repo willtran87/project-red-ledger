@@ -143,7 +143,8 @@
           perfEl.style.cssText =
             "position:fixed;top:6px;left:6px;z-index:99999;background:rgba(0,0,0,0.82);" +
             "color:#8dff8d;font:12px/1.35 monospace;padding:6px 8px;margin:0;" +
-            "pointer-events:none;white-space:pre;border:1px solid rgba(141,255,141,0.35);";
+            "pointer-events:none;white-space:pre;border:1px solid rgba(141,255,141,0.35);" +
+            "contain:layout style paint;will-change:contents;";
           document.body.appendChild(perfEl);
         }
         perfEl.style.display = "block";

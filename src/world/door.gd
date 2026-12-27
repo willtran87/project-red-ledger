@@ -134,8 +134,8 @@ func _status() -> void:
 		g.box("glow_white", Transform3D(Basis(), Vector3(0, height + 0.045, z * 0.2)), Vector3(minf(width * 0.5, 0.7), 0.05, 0.03), 0.0)
 	_lamp = g.build(self, 0xFFFF, false)[0]
 	var m := StandardMaterial3D.new()
-	m.emission_enabled = true
-	m.emission_energy_multiplier = 5.0
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.disable_receive_shadows = true
 	_lamp.material_override = m
 	_tint()
 
@@ -149,8 +149,7 @@ func _tint() -> void:
 	elif key != "":
 		c = TONES[key]
 	var m: StandardMaterial3D = _lamp.material_override
-	m.albedo_color = c * 0.2
-	m.emission = c
+	m.albedo_color = c * 4.5
 
 
 func rids() -> Array[RID]:

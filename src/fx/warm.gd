@@ -151,6 +151,7 @@ static func _run_web(level: Level, step: Callable) -> void:
 	sl.global_transform = Transform3D(from.basis, put.call(0.0, 1.4, 1.0))
 	sl.look_at(put.call(0.0, 0.0, 3.0), Vector3.UP)
 	var ol := OmniLight3D.new()
+	ol.shadow_enabled = true
 	ol.omni_range = 6.0
 	ol.light_cull_mask = 1 << 16
 	root.add_child(ol)
