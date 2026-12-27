@@ -202,10 +202,13 @@ static func model(path: String, variant := "") -> Node3D:
 			mi.material_override = get_mat("plastic_red", variant)
 			n.add_child(mi)
 		_models[key] = n
-	return _models[key].duplicate()
+	var dup: Node3D = _models[key].duplicate()
+	dup.set_meta("_model_key", key)
+	return dup
 
 
 static func forget() -> void:
+	Rig.forget()
 	for n: Node in _models.values():
 		n.free()
 	_models.clear()

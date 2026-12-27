@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 SKIP_DIRS = {".git", ".godot", "art", "build", "dist", "shots"}
-REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck")
+REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck", "coi-serviceworker.js")
 
 
 def copy_project(src: Path, dst: Path) -> None:
@@ -149,6 +149,10 @@ def main() -> int:
             [godot, "--headless", "--path", str(work), "--export-release", "Web", str(index_html)],
             "Godot Web export",
         )
+        coi_src = repo / "tools" / "coi-serviceworker.js"
+        if coi_src.is_file():
+            shutil.copy2(coi_src, out_dir / "coi-serviceworker.js")
+            print(f"Copied {coi_src.name} to {out_dir}")
 
     if args.in_place:
         build_in(repo)

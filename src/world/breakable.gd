@@ -289,6 +289,7 @@ func give(info: Dictionary, instant := false) -> void:
 	elif left.is_empty() or ends() == "crash":
 		_model.visible = false
 		_model.set_meta("gone", true)
+		PropInstancer.set_node_visible(_model, false)
 	else:
 		_swap(left[stage - 1])
 	collision_layer = _layer()
@@ -328,7 +329,8 @@ func give(info: Dictionary, instant := false) -> void:
 
 ## Put a different model where the old one was.
 func _swap(path: String) -> void:
-	var layers := 1
+	var layers: int = Game.level.b.rooms[in_room].layer if PropInstancer.has_instanced_mesh(_model) and Game.level and Game.level.b.rooms.has(in_room) else 1
+	PropInstancer.set_node_visible(_model, false)
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		if mi.visible:
 			layers = mi.layers
@@ -465,6 +467,7 @@ func _let_go(at: AABB, info: Dictionary) -> void:
 			Fx.chunk(n, info.get("dir", Vector3.UP) + Vector3.UP, 1.0, KEEP)
 			r.visible = false
 			r.set_meta("gone", true)
+			PropInstancer.set_node_visible(r, false)
 	var over := at.grow(0.3)
 	over.size.y += 1.6
 	for e: Enemy in Game.level.enemies:
@@ -484,6 +487,7 @@ func recall(dead: Dictionary) -> void:
 			if not r is Breakable and is_instance_valid(r):
 				r.visible = false
 				r.set_meta("gone", true)
+				PropInstancer.set_node_visible(r, false)
 
 
 ## The same thing stood somewhere else before or after something happened: if one is broken so is the other.

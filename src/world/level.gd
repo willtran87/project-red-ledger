@@ -66,6 +66,9 @@ var _crash: Array = []  ## what is about to break, and why
 var _crash_frame := -1
 var wet := {}  ## rooms with water on the floor, and how high it was to begin with
 var _ground_t := -1.0
+const COMPAT_SHADOW_MAX := [0, 3, 4, 6]
+var _shad_t := 0.0
+var _shad_cam := Vector3(1e9, 1e9, 1e9)
 var _props := {}  ## room id -> [Node3D]
 
 static var _nav_cache := {}
@@ -140,20 +143,28 @@ func raise_up(progress: Callable) -> void:
 	_cull(true)
 
 
-## Batch static non-breakable props per room, and merge multi-mesh surfaces inside
-## individual static/breakable prop models, preserving indexed geometry and collision bodies.
+## Batch static non-breakable props per room, instance repeated intact breakable
+## props per room with MultiMeshInstance3D, and merge multi-mesh surfaces inside
+## remaining single prop models, preserving indexed geometry and collision bodies.
 func _merge_static_props() -> void:
 	for r in b.order:
 		var room_batch: Array = []
+		var inst_candidates: Array = []
 		for n: Node3D in _props.get(r.id, []):
-			if not is_instance_valid(n) or not n.visible:
+			if not is_instance_valid(n):
 				continue
 			if n.get_meta("merge_static", false):
-				room_batch.append(n)
-			elif not n.get_meta("live", false) and not n.get_meta("cond", false):
-				MeshMerge.merge_nodes(n, [n], "prop_m")
+				if n.visible:
+					room_batch.append(n)
+			elif not n.get_meta("live", false) and not n.has_meta("gone"):
+				inst_candidates.append(n)
 		if room_batch.size() >= 1:
 			MeshMerge.merge_nodes(r.node, room_batch, "room_props")
+		if inst_candidates.size() >= 2:
+			PropInstancer.batch_room(r.node, inst_candidates)
+		for n: Node3D in inst_candidates:
+			if is_instance_valid(n) and n.visible and not PropInstancer.has_instanced_mesh(n) and not n.get_meta("cond", false):
+				MeshMerge.merge_nodes(n, [n], "prop_m")
 
 
 func _notification(what: int) -> void:
@@ -209,6 +220,40 @@ func apply_quality() -> void:
 				l.light.shadow_enabled = l.get_meta("shadow") and q >= 1
 				if l.twin:
 					l.twin.shadow_enabled = l.light.shadow_enabled
+	_update_compat_shadows(true)
+
+
+## WebGL 2 has no static shadow cache, so cap simultaneously shadow-casting
+## lamps to the nearest N around the camera while keeping all illumination on.
+func _update_compat_shadows(force := false) -> void:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	if player == null or not is_instance_valid(player):
+		return
+	var cam := get_viewport().get_camera_3d()
+	var cp := cam.global_position if cam else player.eye()
+	if not force and cp.distance_squared_to(_shad_cam) < 0.09:
+		return
+	_shad_cam = cp
+	var q: int = clampi(int(Game.settings.quality), 0, 3)
+	var budget: int = COMPAT_SHADOW_MAX[q]
+	var see: Dictionary = _pvs.get(_room_now, {})
+	var cands: Array = []
+	for rid: String in lamps:
+		var room_vis := see.is_empty() or see.has(rid)
+		for l: Lamp in lamps[rid]:
+			if not is_instance_valid(l) or l.light == null or not l.get_meta("shadow", false):
+				continue
+			if not room_vis or budget <= 0 or not l.light.visible or l.light.light_energy <= 0.01:
+				l.light.shadow_enabled = false
+				continue
+			var d2 := cp.distance_squared_to(l.global_position)
+			if l.light.shadow_enabled:
+				d2 *= 0.82
+			cands.append([d2, l.light])
+	cands.sort_custom(func(a: Array, z: Array) -> bool: return a[0] < z[0])
+	for i in cands.size():
+		(cands[i][1] as Light3D).shadow_enabled = i < budget
 
 
 ## Where people can walk. Baked once for ordinary bodies and once for large ones.
@@ -446,6 +491,7 @@ func _cull(force := false) -> void:
 				var er: Builder.Room = b.room_at(e.global_position)
 				e._room = er.id if er else "-"
 			e.visible = e._room == "-" or see.has(e._room)
+	_update_compat_shadows(true)
 
 
 func in_sight(room: String) -> bool:
@@ -596,6 +642,7 @@ static func show_thing(n: Node3D, yes: bool) -> void:
 	if not is_instance_valid(n):
 		return
 	n.visible = yes and not n.has_meta("gone")
+	PropInstancer.set_node_visible(n, n.visible)
 	for c: StaticBody3D in n.find_children("*", "StaticBody3D", true, false):
 		if c is Breakable:
 			c.shown(yes)
@@ -1588,6 +1635,10 @@ func _process(dt: float) -> void:
 	if player == null or _maps.is_empty():
 		return
 	_cull()
+	_shad_t -= dt
+	if _shad_t <= 0.0:
+		_shad_t = 0.15
+		_update_compat_shadows(false)
 	_tick_storms(dt)
 	_heat_t -= dt
 	if _heat_t <= 0.0:

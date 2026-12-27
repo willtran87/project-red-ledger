@@ -97,6 +97,7 @@ static func run(level: Level, frames := 6, step := Callable()) -> void:
 
 
 static var _web_warmed := false
+static var _web_trickled := false
 
 
 ## WebGL 2 shader warm-up: deduplicated by core immediate-combat shader permutation,
@@ -152,6 +153,46 @@ static func _run_web(level: Level, step: Callable) -> void:
 	fx.process_mode = was
 	AudioServer.set_bus_mute(bus, false)
 	await tree.process_frame
+
+
+## Background trickle-compile of deferred Web shaders (1 every 12 frames) so
+## first-encounter effects never hitch in ANGLE without adding to load time.
+static func trickle_web(level: Level) -> void:
+	if not Game.is_web() or _web_trickled:
+		return
+	_web_trickled = true
+	var tree := level.get_tree()
+	var mats: Array[Material] = []
+	for spec: Array in [["glass", ""], ["glass_dirty", ""], ["grate", ""], ["char", ""], ["steel_dark", "dissolve"]]:
+		mats.append(Mats.get_mat(spec[0], spec[1]))
+	for path: String in ["res://src/shaders/water.gdshader", "res://src/shaders/orb.gdshader", "res://src/shaders/ground.gdshader"]:
+		if ResourceLoader.exists(path):
+			var sm := ShaderMaterial.new()
+			sm.shader = load(path)
+			mats.append(sm)
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * 0.05
+	for mat in mats:
+		for k in 12:
+			if not is_instance_valid(level) or not level.is_inside_tree():
+				_web_trickled = false
+				return
+			await tree.process_frame
+		if not is_instance_valid(level) or not level.is_inside_tree() or level.player == null or level.player.cam == null:
+			_web_trickled = false
+			return
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		mi.material_override = mat
+		mi.layers = 1 << 16
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.scale = Vector3.ONE * 0.002
+		var xf := level.player.cam.global_transform
+		level.add_child(mi)
+		mi.global_position = xf.origin - xf.basis.z * 2.5
+		await tree.process_frame
+		if is_instance_valid(mi):
+			mi.queue_free()
 
 
 ## Looks into every room, so nothing in the chapter is being drawn for the first time once you are

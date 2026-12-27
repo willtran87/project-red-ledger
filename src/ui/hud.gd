@@ -26,6 +26,8 @@ var _tip := ""
 var _tip_t := 0.0
 var _seen_tips := {}
 var show_map := false
+var _dirty_key := ""
+var _was_anim := false
 
 
 func _ready() -> void:
@@ -60,6 +62,7 @@ func bind(l: Level) -> void:
 	_boss = null
 	_toast_t = 0.0
 	_tip_t = 0.0
+	_dirty_key = ""
 	_shown = p.health
 	_goal_t = 7.0 if l.objective != "" else 0.0
 	p.hurt_from.connect(func(d: Vector3, n: float) -> void:
@@ -97,6 +100,8 @@ func fade_out(secs: float) -> void:
 func caption(who: String, words: String, secs: float) -> void:
 	if Game.settings.captions:
 		_cap = [who, words, secs, secs]
+		_dirty_key = ""
+		queue_redraw()
 
 
 func tip(id: String, words: String, secs := 6.0) -> void:
@@ -105,6 +110,8 @@ func tip(id: String, words: String, secs := 6.0) -> void:
 	_seen_tips[id] = true
 	_tip = words
 	_tip_t = secs
+	_dirty_key = ""
+	queue_redraw()
 
 
 func _process(dt: float) -> void:
@@ -142,7 +149,36 @@ func _process(dt: float) -> void:
 		m.set_shader_parameter("bound", clampf(p.bound, 0.0, 1.0))
 		m.set_shader_parameter("rapid", clampf(p.rapid, 0.0, 1.0))
 		m.set_shader_parameter("dead", 0.0 if p.alive else 1.0)
-	queue_redraw()
+	var has_open := false
+	for e: Node3D in level.enemies + level.extra_targets:
+		if is_instance_valid(e) and e.open():
+			has_open = true
+			break
+	var anim: bool = (
+		show_map or _hit > 0.0 or not _arrows.is_empty() or not _msgs.is_empty() or not _cap.is_empty()
+		or _toast_t > 0.0 or _goal_t > 0.0 or _tip_t > 0.0 or _name_t > 0.0
+		or p.health < 30.0 or p.pending > 0.5 or absf(_shown - p.health) > 0.05
+		or p.bound > 0.0 or p.rapid > 0.0 or p.arms._heat > 0.005 or p.arms.charge > 0.0
+		or p.arms.tape_cd > 0.0 or p.dashes < 2.0 or has_open
+		or (_boss != null and is_instance_valid(_boss) and not _boss.dead())
+	)
+	if anim:
+		_was_anim = true
+		_dirty_key = ""
+		queue_redraw()
+	else:
+		var a := p.arms
+		var ammo_n := int(a.ammo[Arsenal.DEFS[a.now].ammo]) if a.now != "" else 0
+		var focus_id := p.focus.get_instance_id() if p.focus and is_instance_valid(p.focus) else 0
+		var dkey := "%d|%d|%d|%d|%d|%s|%d|%d|%d|%s|%.2f|%d|%d" % [
+			int(p.alive), int(p.frozen), int(ceilf(p.health)), int(ceilf(p.armour)),
+			p.keys.size(), a.now, ammo_n, a.have.size(), focus_id, str(size),
+			float(Game.settings.hud_scale), int(Game.settings.crosshair), int(Game.using_pad)
+		]
+		if dkey != _dirty_key or _was_anim:
+			_dirty_key = dkey
+			_was_anim = false
+			queue_redraw()
 
 
 func _write(words: String, at: Vector2, size_: int, weight := 500, col := Type.PAPER, align := 0, mono := false, track := 0) -> float:

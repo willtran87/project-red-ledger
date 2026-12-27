@@ -57,7 +57,8 @@ func bind(level: Node3D) -> void:
 	_pool("splinter", 8, _bits(26, 4.6, 0.9, Vector2(0.02, 0.09), Color("4a2c18"), Color("8a6038"), {"thin": 0.6}))
 	_pool("chips", 8, _bits(30, 4.4, 1.0, Vector2(0.05, 0.05), Color("56544f"), Color("8f8b83"), {}))
 	_pool("paper_burn", 6, _scraps(40, 5.5, 2.4, 0.11, Color(1.0, 0.35, 0.05)))
-	for i in DECALS:
+	var web := Game.is_web()
+	for i in (48 if web else DECALS):
 		var d := Decal.new()
 		d.visible = false
 		d.upper_fade = 0.02
@@ -69,7 +70,7 @@ func bind(level: Node3D) -> void:
 		_root.add_child(d)
 		_decals.append(d)
 	var sh: Shader = load("res://src/shaders/streak.gdshader")
-	for i in TRACERS:
+	for i in (28 if web else TRACERS):
 		var m := MeshInstance3D.new()
 		var q := QuadMesh.new()
 		q.size = Vector2(1, 1)
@@ -94,7 +95,7 @@ func bind(level: Node3D) -> void:
 		m.visible = false
 		_root.add_child(m)
 		_rings.append({"m": m, "t": 0.0, "life": 1.0, "r": 1.0})
-	for i in LIGHTS:
+	for i in (8 if web else LIGHTS):
 		var l := OmniLight3D.new()
 		l.visible = false
 		l.shadow_enabled = false
@@ -104,9 +105,10 @@ func bind(level: Node3D) -> void:
 
 
 func _pool(name: String, n: int, proto: GPUParticles3D) -> void:
+	var count := maxi(4, int(ceil(n * 0.5))) if Game.is_web() else n
 	_pools[name] = []
 	_next[name] = 0
-	for i in n:
+	for i in count:
 		var p: GPUParticles3D = proto if i == 0 else proto.duplicate()
 		p.emitting = false
 		_root.add_child(p)
@@ -306,7 +308,7 @@ func shatter(xf: Transform3D, size: Vector2, dir: Vector3) -> void:
 	for i in nx:
 		for j in ny:
 			burst("glass", xf * Vector3(size.x * ((i + 0.5) / nx - 0.5), size.y * ((j + 0.5) / ny - 0.5), 0), way, 1.25)
-	if _root == null or not is_instance_valid(_root) or _chunks.size() > CHUNKS - 10:
+	if _root == null or not is_instance_valid(_root) or _chunks.size() > (48 if Game.is_web() else CHUNKS) - 10:
 		return
 	for i in clampi(int(size.x * size.y * 1.4), 3, 7):
 		var m := MeshInstance3D.new()
@@ -334,7 +336,7 @@ func throw(d: Node3D, xf: Transform3D, from: Vector3, dir: Vector3, power: float
 	hold(d, xf)
 	var list := d.get_children()
 	# In a big mess only the large pieces are worth following.
-	var most := clampi(CHUNKS + 14 - _chunks.size(), mini(4, list.size()), list.size())
+	var most := clampi((48 if Game.is_web() else CHUNKS) + 14 - _chunks.size(), mini(4, list.size()), list.size())
 	for i in most:
 		var p := list[i] as Node3D
 		var small := false
@@ -362,7 +364,7 @@ func decal(name: String, pos: Vector3, normal: Vector3, size: float, twist := IN
 	if _root == null or not is_instance_valid(_root):
 		return
 	var d := _decals[_decal_i]
-	_decal_i = (_decal_i + 1) % DECALS
+	_decal_i = (_decal_i + 1) % _decals.size()
 	var b := _facing(normal)
 	b = b.rotated(normal.normalized(), randf() * TAU if is_inf(twist) else twist)
 	d.texture_albedo = _tex[name]
@@ -384,7 +386,7 @@ func stamp_mark(pos: Vector3, normal: Vector3, size: float, approved := false, g
 	var right := up.cross(normal).normalized()
 	var fwd := right.cross(normal).normalized()
 	var d := _decals[_decal_i]
-	_decal_i = (_decal_i + 1) % DECALS
+	_decal_i = (_decal_i + 1) % _decals.size()
 	d.texture_albedo = _tex["approved" if approved else "denied"]
 	d.texture_emission = _tex["approved_e" if approved else "denied_e"]
 	d.emission_energy = glow
@@ -445,7 +447,7 @@ func tracer(a: Vector3, b: Vector3, col := Color(1.0, 0.85, 0.6), width := 0.03,
 	if _root == null or not is_instance_valid(_root) or a.distance_to(b) < 0.3:
 		return
 	var t: Dictionary = _tracers[_tracer_i]
-	_tracer_i = (_tracer_i + 1) % TRACERS
+	_tracer_i = (_tracer_i + 1) % _tracers.size()
 	t.a = a
 	t.b = b
 	t.w = width
@@ -489,7 +491,7 @@ func flash(pos: Vector3, col: Color, energy: float, radius: float, life: float) 
 	if _root == null or not is_instance_valid(_root):
 		return
 	var l: Dictionary = _lights[_light_i]
-	_light_i = (_light_i + 1) % LIGHTS
+	_light_i = (_light_i + 1) % _lights.size()
 	l.l.global_position = pos
 	l.l.light_color = col
 	l.l.omni_range = radius
@@ -562,7 +564,7 @@ func chunk(piece: Node3D, vel: Vector3, spin: float, keep := 9.0) -> void:
 	rb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spin
 	rb.set_meta("die", keep * randf_range(0.8, 1.2))
 	_chunks.append(rb)
-	if _chunks.size() > CHUNKS:
+	if _chunks.size() > (48 if Game.is_web() else CHUNKS):
 		var old: RigidBody3D = _chunks.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()

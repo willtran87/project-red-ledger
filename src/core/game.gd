@@ -321,6 +321,10 @@ func _take(d: Dictionary) -> void:
 			if same:
 				settings[k] = v
 		settings.quality = clampi(int(settings.quality), 0, 3)
+	if is_web() and int(d.get("version", 1)) < 2:
+		if int(settings.quality) == 2:
+			settings.quality = 1
+		settings.hold_60 = false
 	var p: Variant = d.get("progress")
 	if p is Dictionary:
 		if p.get("best") is Dictionary:
@@ -347,7 +351,7 @@ func save() -> void:
 	if f == null:
 		push_warning("Could not write the save file: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify({"version": 1, "settings": settings, "progress": progress, "resume": resume}, "\t"))
+	f.store_string(JSON.stringify({"version": 2, "settings": settings, "progress": progress, "resume": resume}, "\t"))
 	f.close()
 	var real := ProjectSettings.globalize_path(save_file)
 	if FileAccess.file_exists(save_file):

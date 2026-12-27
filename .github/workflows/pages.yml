@@ -31,7 +31,7 @@ jobs:
           path: |
             ~/.cache/godot-4.8-web
             ~/.local/share/godot/export_templates/4.8.stable
-          key: godot-${{ env.GODOT_VERSION }}-linux-web-v1
+          key: godot-${{ env.GODOT_VERSION }}-linux-web-v2
 
       - name: Download Godot 4.8 and Web export templates
         if: steps.cache-godot.outputs.cache-hit != 'true'
@@ -52,6 +52,8 @@ jobs:
           curl -fsSL -o /tmp/godot_templates.tpz \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
           unzip -oqj /tmp/godot_templates.tpz \
+            "templates/web_release.zip" \
+            "templates/web_debug.zip" \
             "templates/web_nothreads_release.zip" \
             "templates/web_nothreads_debug.zip" \
             "templates/version.txt" \
@@ -59,7 +61,7 @@ jobs:
           rm -f /tmp/godot_templates.tpz
           ls -lh "$GODOT_CACHE" "$TPL_DIR"
 
-      - name: Build single-threaded WebGL 2 export
+      - name: Build multi-threaded WebGL 2 export
         run: |
           set -euo pipefail
           python3 tools/export_web.py \

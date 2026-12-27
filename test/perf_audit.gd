@@ -90,12 +90,15 @@ func _assert_scene(label: String, m: Dictionary, renderer: String) -> void:
 		_check(m.lights.AreaLight3D == 0, "%s has %d AreaLight3D nodes under gl_compatibility" % [label, m.lights.AreaLight3D])
 		if m.cam_near >= 0.0:
 			_check(m.cam_near >= 0.1, "%s cam.near=%.3f < 0.1 under gl_compatibility" % [label, m.cam_near])
+		if label != "TITLE" and int(Game.settings.quality) <= 2:
+			_check(m.vis_shadow_lights <= 4, "%s has %d visible shadow lights (>4) under gl_compatibility" % [label, m.vis_shadow_lights])
 	_check(m.enemy_discard_surfaces == 0, "%s has %d live enemy surfaces using a discard shader" % [label, m.enemy_discard_surfaces])
 	_check(m.unseen_sleep_vis == 0, "%s has %d visible sleeping enemies in culled rooms" % [label, m.unseen_sleep_vis])
 
 
 func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionary:
 	var meshes := 0
+	var mm_nodes := 0
 	var surfaces := 0
 	var shadow_surfaces := 0
 	var tris := 0
@@ -146,6 +149,47 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 				vis_shadow_lights += 1
 				if n.light_energy <= 0.0001:
 					zero_shadow_lights += 1
+		elif n is MultiMeshInstance3D:
+			var mmi := n as MultiMeshInstance3D
+			var mm := mmi.multimesh
+			if mm == null or mm.mesh == null:
+				continue
+			mm_nodes += 1
+			var active := 0
+			for ii in mm.instance_count:
+				var xf := mm.get_instance_transform(ii)
+				if xf.basis.x.length_squared() > 0.0001:
+					active += 1
+			var casts := mmi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var sc := mm.mesh.get_surface_count()
+			surfaces += sc
+			if casts:
+				shadow_surfaces += sc
+			var m_tris := 0
+			var m_verts := 0
+			for si in sc:
+				var arr := mm.mesh.surface_get_arrays(si)
+				var v_arr: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var i_arr = arr[Mesh.ARRAY_INDEX]
+				var vc := v_arr.size()
+				var tc := 0
+				if i_arr != null and i_arr.size() > 0:
+					tc = i_arr.size() / 3
+				else:
+					non_indexed += 1
+					tc = vc / 3
+				m_tris += tc * active
+				m_verts += vc * active
+				var mat: Material = mmi.material_override if mmi.material_override != null else mm.mesh.surface_get_material(si)
+				if mat != null:
+					var mt := mat.get_class()
+					mat_types[mt] = mat_types.get(mt, 0) + 1
+					if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+						shaders[(mat as ShaderMaterial).shader.resource_path.get_file()] = true
+			tris += m_tris
+			verts += m_verts
+			if casts:
+				shadow_tris += m_tris
 		elif n is MeshInstance3D:
 			var mi: MeshInstance3D = n
 			if mi.mesh == null:
@@ -192,8 +236,8 @@ func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionar
 	var vt := float(verts) / maxf(float(tris), 1.0)
 	var sh_list := shaders.keys()
 	sh_list.sort()
-	print("SCENE %-5s | rooms=%2d | build_ms=%4d | meshes=%4d | surf=%4d (shad=%4d) | tris=%7d (shad=%7d) | verts=%7d (%.2f v/t) | non_idx=%d" % [
-		label, rooms, build_ms, meshes, surfaces, shadow_surfaces, tris, shadow_tris, verts, vt, non_indexed
+	print("SCENE %-5s | rooms=%2d | build_ms=%4d | meshes=%4d mm=%3d | surf=%4d (shad=%4d) | tris=%7d (shad=%7d) | verts=%7d (%.2f v/t) | non_idx=%d" % [
+		label, rooms, build_ms, meshes, mm_nodes, surfaces, shadow_surfaces, tris, shadow_tris, verts, vt, non_indexed
 	])
 	print("  LIGHTS %-5s | Area=%2d Spot=%2d Omni=%2d Dir=%d | vis_shad=%2d zero_e_shad=%d | decals=%3d gpupart=%2d" % [
 		label, lights.AreaLight3D, lights.SpotLight3D, lights.OmniLight3D, lights.DirectionalLight3D, vis_shadow_lights, zero_shadow_lights, decals, gpu_parts
