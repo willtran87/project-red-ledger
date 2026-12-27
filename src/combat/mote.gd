@@ -39,8 +39,9 @@ func _ready() -> void:
 		c.material = s
 		_mesh = c
 	var mi := MeshInstance3D.new()
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	mi.mesh = _mesh
-	mi.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
+	mi.layers = (1 << 19) if compat else (1 << 18)  # outside Decal.cull_mask (0xFFFF)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	if randf() < 0.35:
@@ -48,6 +49,8 @@ func _ready() -> void:
 		l.light_color = Color("ff4a40")
 		l.light_energy = 0.7
 		l.omni_range = 2.5
+		if compat:
+			l.light_cull_mask = 0x7FFFF
 		add_child(l)
 
 

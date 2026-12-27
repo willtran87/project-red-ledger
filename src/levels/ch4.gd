@@ -232,10 +232,11 @@ func furnish() -> void:
 		pf.box("hazard", Vector3(0.4, 0.02, 9.1), Vector3(s * 4.72, 0.004, 0), 0.0, false)
 	for q: Array in [[52, -9], [52, 9], [74, -9], [74, 9], [58, -13.4], [68, -13.4], [58, 13.4], [68, 13.4]]:
 		prop("board_n" if q[1] < 0 else "board_s", "marble_column", q[0], q[1], 0, {"scale": 1.5})
+	var all_mask := 0x7FFFF if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0xFFFFFFFF
 	for q: Array in [["board_n", 56, -9, true], ["board_n", 70, -9, false], ["board_s", 56, 9, false], ["board_s", 70, 9, true]]:
 		prop(q[0], "chandelier", q[1], q[2], q[1], {"up": 7.5, "solid": "", "scale": 1.5})
-		bulb(q[0], q[1], q[2], 5.2, WARM, 6.0, 17.0, q[3]).light.light_cull_mask = 0xFFFFFFFF
-	spot("shaft", Vector3(63, 7.8, 0.2), Vector3(63, 0, 0), Color("ffe2b8"), 34.0, 18.0, 52.0).light.light_cull_mask = 0xFFFFFFFF
+		bulb(q[0], q[1], q[2], 5.2, WARM, 6.0, 17.0, q[3]).light.light_cull_mask = all_mask
+	spot("shaft", Vector3(63, 7.8, 0.2), Vector3(63, 0, 0), Color("ffe2b8"), 34.0, 18.0, 52.0).light.light_cull_mask = all_mask
 	prop("board_e", "bronze_mark", 79.7, 0, -90, {"up": 6.9, "scale": 0.4, "solid": ""})
 	for q: Array in [["board_n", "n", 58.0], ["board_n", "n", 63.0], ["board_n", "n", 68.0], ["board_s", "s", 58.0], ["board_s", "s", 63.0], ["board_s", "s", 68.0]]:
 		wall(q[0], "portrait_frame", q[1], q[2], {"up": 3.0, "solid": "", "scale": 1.5})

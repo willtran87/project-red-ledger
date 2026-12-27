@@ -14,6 +14,8 @@ func built() -> void:
 	l.light_energy = 0.9
 	l.omni_range = 4.5
 	l.position.y = 1.3
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		l.light_cull_mask = 0x7FFFF
 	add_child(l)
 
 func hunt(_dt: float) -> void:

@@ -20,6 +20,8 @@ func built() -> void:
 	s.spot_angle = 17.0
 	s.light_volumetric_fog_energy = 6.0
 	s.rotation.y = PI
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		s.light_cull_mask = 0x7FFFF
 	var e: Node3D = rig.parts.get("eye", rig)
 	e.add_child(s)
 

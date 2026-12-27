@@ -15,6 +15,8 @@ func _ready() -> void:
 	l.light_color = Color("ffc53a")
 	l.light_energy = 1.2
 	l.omni_range = 3.0
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		l.light_cull_mask = 0x7FFFF
 	add_child(l)
 
 

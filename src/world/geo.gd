@@ -244,7 +244,7 @@ func build(parent: Node3D, layer := 1, cast := true) -> Array[MeshInstance3D]:
 		var mi := MeshInstance3D.new()
 		mi.name = name
 		mi.mesh = m
-		mi.layers = layer
+		mi.layers = (1 << 19) if (RenderingServer.get_current_rendering_method() == "gl_compatibility" and name.begins_with("glass")) else layer
 		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		if not cast or name.begins_with("glass") or name.begins_with("lamp"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

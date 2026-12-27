@@ -25,7 +25,7 @@ func _ready() -> void:
 	_light.light_color = Color("ff3030")
 	_light.omni_range = 3.2
 	_light.position = Vector3(0, 0.25, 0.1)
-	_light.light_cull_mask = room_layer | (0xF << 16)
+	_light.light_cull_mask = room_layer | ((0x7 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0xF) << 16)
 	_light.distance_fade_enabled = true
 	_light.distance_fade_begin = 18.0
 	_light.distance_fade_length = 4.0

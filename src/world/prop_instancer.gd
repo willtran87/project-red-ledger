@@ -38,99 +38,38 @@ class RoomBatch:
 			if not is_instance_valid(mi):
 				continue
 
-			var total_v := 0
-			var total_i := 0
-			var has_n := true
-			var has_t := true
-			var has_uv := true
 			var vis_end := 0.0
 			var has_unbounded := false
+			var i_out := PackedInt32Array()
 			var entries: Array = bk.entries
 			for e: Dictionary in entries:
 				if not e.vis:
 					continue
-				var vc: int = (e.v as PackedVector3Array).size()
-				if vc == 0:
+				var eg: PackedInt32Array = e.i_global
+				if eg.is_empty():
 					continue
-				total_v += vc
-				total_i += (e.i as PackedInt32Array).size()
-				if not e.has_n:
-					has_n = false
-				if not e.has_t:
-					has_t = false
-				if not e.has_uv:
-					has_uv = false
+				i_out.append_array(eg)
 				var ve: float = e.vis_end
 				if ve <= 0.0:
 					has_unbounded = true
 				elif ve > vis_end:
 					vis_end = ve
 
-			if total_v == 0 or total_i == 0:
+			if i_out.is_empty():
 				mi.visible = false
 				mi.mesh = null
 				continue
 
-			var v_out := PackedVector3Array()
-			v_out.resize(total_v)
-			var n_out := PackedVector3Array()
-			if has_n:
-				n_out.resize(total_v)
-			var t_out := PackedFloat32Array()
-			if has_t:
-				t_out.resize(total_v * 4)
-			var uv_out := PackedVector2Array()
-			if has_uv:
-				uv_out.resize(total_v)
-			var c_out := PackedColorArray()
-			c_out.resize(total_v)
-			var i_out := PackedInt32Array()
-			i_out.resize(total_i)
-
-			var v_off := 0
-			var i_off := 0
-			for e: Dictionary in entries:
-				if not e.vis:
-					continue
-				var ev: PackedVector3Array = e.v
-				var vc := ev.size()
-				if vc == 0:
-					continue
-				for k in vc:
-					v_out[v_off + k] = ev[k]
-				if has_n:
-					var en: PackedVector3Array = e.n
-					for k in vc:
-						n_out[v_off + k] = en[k]
-				if has_t:
-					var et: PackedFloat32Array = e.t
-					var base_t := v_off * 4
-					for k in vc * 4:
-						t_out[base_t + k] = et[k]
-				if has_uv:
-					var euv: PackedVector2Array = e.uv
-					for k in vc:
-						uv_out[v_off + k] = euv[k]
-				var ec: PackedColorArray = e.c
-				for k in vc:
-					c_out[v_off + k] = ec[k]
-				var ei: PackedInt32Array = e.i
-				var ic := ei.size()
-				for k in ic:
-					i_out[i_off + k] = v_off + ei[k]
-				v_off += vc
-				i_off += ic
-
 			var arr := []
 			arr.resize(Mesh.ARRAY_MAX)
-			arr[Mesh.ARRAY_VERTEX] = v_out
-			if has_n:
-				arr[Mesh.ARRAY_NORMAL] = n_out
-			if has_t:
-				arr[Mesh.ARRAY_TANGENT] = t_out
-			if has_uv:
-				arr[Mesh.ARRAY_TEX_UV] = uv_out
-			arr[Mesh.ARRAY_COLOR] = c_out
+			arr[Mesh.ARRAY_VERTEX] = bk.v_all
+			if bk.has_n:
+				arr[Mesh.ARRAY_NORMAL] = bk.n_all
+			if bk.has_t:
+				arr[Mesh.ARRAY_TANGENT] = bk.t_all
+			if bk.has_uv:
+				arr[Mesh.ARRAY_TEX_UV] = bk.uv_all
+			arr[Mesh.ARRAY_COLOR] = bk.c_all
 			arr[Mesh.ARRAY_INDEX] = i_out
 
 			var am := ArrayMesh.new()
@@ -302,6 +241,79 @@ static func batch_room(room_node: Node3D, props: Array) -> Array[MeshInstance3D]
 						(ch as Node3D).transform = ch_xf
 				p.remove_child(mi)
 			mi.free()
+
+	for key: String in batch.buckets:
+		var bk: Dictionary = batch.buckets[key]
+		var entries: Array = bk.entries
+		var has_n := true
+		var has_t := true
+		var has_uv := true
+		var total_v := 0
+		for e: Dictionary in entries:
+			total_v += (e.v as PackedVector3Array).size()
+			if not e.has_n:
+				has_n = false
+			if not e.has_t:
+				has_t = false
+			if not e.has_uv:
+				has_uv = false
+		var v_all := PackedVector3Array()
+		v_all.resize(total_v)
+		var n_all := PackedVector3Array()
+		if has_n:
+			n_all.resize(total_v)
+		var t_all := PackedFloat32Array()
+		if has_t:
+			t_all.resize(total_v * 4)
+		var uv_all := PackedVector2Array()
+		if has_uv:
+			uv_all.resize(total_v)
+		var c_all := PackedColorArray()
+		c_all.resize(total_v)
+		var v_base := 0
+		for e: Dictionary in entries:
+			var ev: PackedVector3Array = e.v
+			var vc := ev.size()
+			for k in vc:
+				v_all[v_base + k] = ev[k]
+			if has_n:
+				var en: PackedVector3Array = e.n
+				for k in vc:
+					n_all[v_base + k] = en[k]
+			if has_t:
+				var et: PackedFloat32Array = e.t
+				var base_t := v_base * 4
+				for k in vc * 4:
+					t_all[base_t + k] = et[k]
+			if has_uv:
+				var euv: PackedVector2Array = e.uv
+				for k in vc:
+					uv_all[v_base + k] = euv[k]
+			var ec: PackedColorArray = e.c
+			for k in vc:
+				c_all[v_base + k] = ec[k]
+			var ei: PackedInt32Array = e.i
+			var ic := ei.size()
+			var ig := PackedInt32Array()
+			ig.resize(ic)
+			for k in ic:
+				ig[k] = v_base + ei[k]
+			e["i_global"] = ig
+			e.erase("v")
+			e.erase("n")
+			e.erase("t")
+			e.erase("uv")
+			e.erase("c")
+			e.erase("i")
+			v_base += vc
+		bk["v_all"] = v_all
+		bk["n_all"] = n_all
+		bk["t_all"] = t_all
+		bk["uv_all"] = uv_all
+		bk["c_all"] = c_all
+		bk["has_n"] = has_n
+		bk["has_t"] = has_t
+		bk["has_uv"] = has_uv
 
 	batch.flush_now()
 	return created

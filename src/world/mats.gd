@@ -204,16 +204,26 @@ static func _glass(name: String, variant: String) -> Material:
 
 ## Swaps the placeholder materials on an imported model for the real ones.
 static func dress(root: Node, variant := "") -> void:
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var all: Array = root.find_children("*", "MeshInstance3D", true, false)
 	if root is MeshInstance3D:
 		all.append(root)
 	for mi: MeshInstance3D in all:
 		if mi.mesh == null:
 			continue
+		var glass_cnt := 0
+		var non_glass := false
 		for i in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(i)
 			if src and src.resource_name != "":
-				mi.set_surface_override_material(i, get_mat(src.resource_name.get_slice(".", 0), variant))
+				var nm := src.resource_name.get_slice(".", 0)
+				mi.set_surface_override_material(i, get_mat(nm, variant))
+				if nm.begins_with("glass"):
+					glass_cnt += 1
+				else:
+					non_glass = true
+		if compat and glass_cnt > 0 and not non_glass:
+			mi.layers = 1 << 19
 
 
 static var _models := {}

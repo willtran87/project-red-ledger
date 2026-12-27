@@ -167,12 +167,13 @@ func _ready() -> void:
 	cy.radial_segments = 10
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if compat:
 		m.disable_receive_shadows = true
 	m.albedo_color = Color(6.0, 0.35, 0.3)
 	cy.material = m
 	_beam.mesh = cy
-	_beam.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
+	_beam.layers = (1 << 19) if compat else (1 << 18)  # outside Decal.cull_mask (0xFFFF)
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.top_level = true
 	_beam.visible = false
@@ -181,6 +182,8 @@ func _ready() -> void:
 	_beam_light.light_color = Color("ff3a28")
 	_beam_light.light_energy = 6.0
 	_beam_light.omni_range = 7.0
+	if compat:
+		_beam_light.light_cull_mask = 0x7FFFF
 	_beam_light.top_level = true
 	_beam_light.visible = false
 	add_child(_beam_light)
@@ -188,6 +191,8 @@ func _ready() -> void:
 	_glow.light_color = Color("ff4a30")
 	_glow.light_energy = 4.0
 	_glow.omni_range = 13.0
+	if compat:
+		_glow.light_cull_mask = 0x7FFFF
 	_glow.position = Vector3(0, 4.4, 2.6)
 	add_child(_glow)
 	_idle = Sfx.loop("uninsurable_idle_loop", self, 2.0, 3.0)

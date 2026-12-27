@@ -79,6 +79,8 @@ func _shelf(id: String, x: float, z: float) -> Mover:
 	l.omni_range = 4.0
 	l.light_energy = 0.8
 	l.position = Vector3(0, 3.7, 0)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		l.light_cull_mask = 0x7FFFF
 	m.add_child(l)
 	return m
 

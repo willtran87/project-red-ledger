@@ -33,7 +33,8 @@ func _run() -> void:
 	# 1. Title Room
 	if _do_assert:
 		var gp_chk := Fx._particles(1, 0.5, 1.0)
-		_check(gp_chk.layers == (1 << 18) and (gp_chk.layers & 0xFFFF) == 0, "Fx._particles() must use layer 1<<18 (disjoint from Decal.cull_mask 0xFFFF), got 0x%x" % gp_chk.layers)
+		var want_gp_layer := (1 << 19) if renderer == "gl_compatibility" else (1 << 18)
+		_check(gp_chk.layers == want_gp_layer and (gp_chk.layers & 0xFFFF) == 0, "Fx._particles() must use layer 0x%x (disjoint from Decal.cull_mask 0xFFFF), got 0x%x" % [want_gp_layer, gp_chk.layers])
 		gp_chk.free()
 		for sh_path: String in ["res://src/shaders/glass_web.gdshader", "res://src/shaders/scrap_web.gdshader", "res://src/shaders/shard_web.gdshader", "res://src/shaders/puff_web.gdshader", "res://src/shaders/rain_web.gdshader"]:
 			_check(ResourceLoader.exists(sh_path), "Missing Web shader %s" % sh_path)
@@ -42,6 +43,7 @@ func _run() -> void:
 		if renderer == "gl_compatibility":
 			var gm := Mats.get_mat("glass", "")
 			_check(gm is ShaderMaterial and (gm as ShaderMaterial).shader != null and (gm as ShaderMaterial).shader.resource_path.ends_with("glass_web.gdshader"), "Mats.get_mat('glass') must use glass_web.gdshader under gl_compatibility")
+		_check_prop_instancer_cache()
 	var tr_t0 := Time.get_ticks_msec()
 	var tr: Node3D = load("res://src/ui/title_room.gd").new()
 	get_tree().root.add_child(tr)
@@ -85,6 +87,8 @@ func _run() -> void:
 		_assert_scene("CH%d" % [ch + 1], m, renderer)
 		if _do_assert:
 			_assert_world_cache(c.id, lvl, pvs_data)
+			if ch == 0 and renderer == "gl_compatibility":
+				_assert_compat_labels_and_lamps(lvl)
 		get_tree().root.remove_child(lvl)
 		lvl.free()
 		Mats.forget()
@@ -101,6 +105,64 @@ func _run() -> void:
 	else:
 		print("PERF_AUDIT DONE (baseline mode)")
 		get_tree().quit(0)
+
+
+func _check_prop_instancer_cache() -> void:
+	var room := Node3D.new()
+	var mat := StandardMaterial3D.new()
+	var bm := BoxMesh.new()
+	bm.material = mat
+	var props: Array = []
+	for idx in 2:
+		var holder := Node3D.new()
+		holder.position = Vector3(float(idx) * 2.0, 0.0, 0.0)
+		holder.set_meta("prop", "test")
+		var p := MeshInstance3D.new()
+		p.mesh = bm
+		holder.add_child(p)
+		room.add_child(holder)
+		props.append(holder)
+	var created := PropInstancer.batch_room(room, props)
+	_check(created.size() == 1, "PropInstancer test expected 1 merged mesh, got %d" % created.size())
+	if created.size() == 1:
+		var bmi := created[0]
+		var am := bmi.mesh as ArrayMesh
+		_check(am != null and am.get_surface_count() == 1, "PropInstancer test missing merged ArrayMesh")
+		if am != null and am.get_surface_count() == 1:
+			var arr := am.surface_get_arrays(0)
+			var v_before := (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var i_before := (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+			_check(i_before > 0, "PropInstancer test produced non-indexed surface")
+			var ctrl := room.get_node_or_null("room_batch_ctrl") as PropInstancer.RoomBatch
+			_check(ctrl != null, "PropInstancer test missing room_batch_ctrl")
+			if ctrl != null and ctrl.buckets.size() == 1:
+				var bk: Dictionary = ctrl.buckets.values()[0]
+				_check(bk.has("v_all") and (bk.v_all as PackedVector3Array).size() == v_before, "PropInstancer bucket missing cached v_all")
+				PropInstancer.set_node_visible(props[0], false)
+				ctrl.flush_now()
+				var am2 := bmi.mesh as ArrayMesh
+				_check(am2 != null, "PropInstancer test mesh disappeared after hiding 1 of 2 props")
+				if am2 != null:
+					var arr2 := am2.surface_get_arrays(0)
+					var v_after := (arr2[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+					var i_after := (arr2[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+					_check(v_after == v_before, "PropInstancer cached v_all size changed (%d -> %d)" % [v_before, v_after])
+					_check(i_after * 2 == i_before, "PropInstancer index count did not halve (%d -> %d)" % [i_before, i_after])
+	room.free()
+
+
+func _assert_compat_labels_and_lamps(lvl: Level) -> void:
+	for lbl in lvl.find_children("*", "Label3D", true, false):
+		var l := lbl as Label3D
+		_check(not l.shaded, "CH1 Label3D '%s' must be unshaded under gl_compatibility" % l.text.left(20))
+		_check(l.layers == (1 << 19), "CH1 Label3D '%s' must use layer 1<<19 (got 0x%x)" % [l.text.left(20), l.layers])
+	for d in lvl.doors:
+		if is_instance_valid(d) and d._lamp != null:
+			_check(d._lamp.layers == (1 << 19), "CH1 Door '%s' _lamp must use layer 1<<19 (got 0x%x)" % [d.id, d._lamp.layers])
+	for n in lvl.find_children("*", "Light3D", true, false):
+		if n is OmniLight3D or n is SpotLight3D:
+			var lt := n as Light3D
+			_check((lt.light_cull_mask & (1 << 19)) == 0, "CH1 light '%s' must exclude layer 1<<19 under gl_compatibility (mask=0x%x)" % [lt.name, lt.light_cull_mask])
 
 
 func _assert_world_cache(ch_id: String, lvl: Level, pvs_data: Dictionary) -> void:

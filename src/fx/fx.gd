@@ -90,7 +90,7 @@ func bind(level: Node3D) -> void:
 		mat.shader = sh
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
+		m.layers = (1 << 19) if RenderingServer.get_current_rendering_method() == "gl_compatibility" else (1 << 18)  # outside Decal.cull_mask (0xFFFF)
 		m.visible = false
 		_root.add_child(m)
 		_tracers.append({"m": m, "t": 0.0, "life": 1.0, "a": Vector3.ZERO, "b": Vector3.ZERO, "w": 0.05})
@@ -104,15 +104,18 @@ func bind(level: Node3D) -> void:
 		mat.set_shader_parameter("shape", 1)
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
+		m.layers = (1 << 19) if RenderingServer.get_current_rendering_method() == "gl_compatibility" else (1 << 18)  # outside Decal.cull_mask (0xFFFF)
 		m.visible = false
 		_root.add_child(m)
 		_rings.append({"m": m, "t": 0.0, "life": 1.0, "r": 1.0})
+	var l_compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	for i in (8 if web else LIGHTS):
 		var l := OmniLight3D.new()
 		l.visible = false
 		l.shadow_enabled = false
 		l.light_volumetric_fog_energy = 0.5
+		if l_compat:
+			l.light_cull_mask = 0x7FFFF
 		_root.add_child(l)
 		_lights.append({"l": l, "t": 0.0, "life": 1.0, "e": 1.0})
 
@@ -163,7 +166,7 @@ func _particles(n: int, life: float, reach: float) -> GPUParticles3D:
 	p.visibility_aabb = AABB(Vector3.ONE * -reach, Vector3.ONE * reach * 2.0)
 	p.fixed_fps = 30  # and smoothed in between
 	p.interpolate = true
-	p.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF), inside Lamp light_cull_mask (0xF << 16)
+	p.layers = (1 << 19) if RenderingServer.get_current_rendering_method() == "gl_compatibility" else (1 << 18)  # outside Decal.cull_mask (0xFFFF)
 	return p
 
 

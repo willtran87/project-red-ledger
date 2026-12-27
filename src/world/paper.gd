@@ -27,11 +27,12 @@ func _ready() -> void:
 		t.double_sided = false
 		t.alpha_cut = Label3D.ALPHA_CUT_DISABLED
 		t.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 		t.modulate = Color(0.1, 0.1, 0.12)
-		t.shaded = true
+		t.shaded = not compat
 		t.rotation.x = -PI * 0.5
 		t.position = Vector3(0, 0.022, 0.0)
-		t.layers = 1 << 16
+		t.layers = (1 << 19) if compat else (1 << 16)
 		n.add_child(t)
 	add_child(n)
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
@@ -42,7 +43,7 @@ func _ready() -> void:
 	l.omni_range = 1.4
 	l.position.y = 0.45
 	l.light_specular = 0.1
-	l.light_cull_mask = room_layer | (0xF << 16)
+	l.light_cull_mask = room_layer | ((0x7 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0xF) << 16)
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 18.0
 	l.distance_fade_length = 4.0

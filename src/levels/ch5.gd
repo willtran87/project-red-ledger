@@ -220,6 +220,8 @@ func _gate_lock(x: float, z: float, flag: String) -> void:
 	l.omni_range = 4.0
 	l.light_energy = 1.6
 	l.position = Vector3(0, 0, 1.0)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		l.light_cull_mask = 0x7FFFF
 	n.add_child(l)
 	on(flag, func(instant: bool) -> void:
 		l.light_color = Color("fff0d0")

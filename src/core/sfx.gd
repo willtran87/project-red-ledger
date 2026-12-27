@@ -114,7 +114,10 @@ func stream(name: String) -> AudioStream:
 func _open(name: String, i: int) -> AudioStream:
 	var set: Array = _bank[name]
 	if set[i] is String:
-		set[i] = load(set[i])
+		var path: String = set[i]
+		if not ResourceLoader.exists(path):
+			return null
+		set[i] = load(path)
 		if set[i] is AudioStreamWAV and name.ends_with("_loop"):
 			set[i].loop_mode = AudioStreamWAV.LOOP_FORWARD
 			set[i].loop_end = int(set[i].get_length() * set[i].mix_rate)
@@ -122,6 +125,8 @@ func _open(name: String, i: int) -> AudioStream:
 
 
 var _fetched := false
+var _fetching := false
+var _voice_cache := {}
 
 
 ## Read every effect in from disk now, not in the middle of the first fight. Voices are left until they speak.
@@ -135,17 +140,48 @@ func fetch() -> void:
 
 
 ## Time-sliced audio preload so single-threaded Web builds never stall on startup.
-func fetch_async(budget_ms := 6.0) -> void:
-	if _fetched:
+func fetch_async(budget_ms := 3.0) -> void:
+	if _fetched or _fetching:
 		return
+	_fetching = true
 	var t0 := Time.get_ticks_msec()
 	for name: String in _bank:
 		for i in _bank[name].size():
 			_open(name, i)
 			if Time.get_ticks_msec() - t0 >= budget_ms:
+				if not is_inside_tree():
+					_fetching = false
+					return
 				await get_tree().process_frame
+				if not is_inside_tree():
+					_fetching = false
+					return
 				t0 = Time.get_ticks_msec()
 	_fetched = true
+	_fetching = false
+
+
+## Preload voice clips for the active chapter, 1 file per frame.
+func preload_chapter_voices(ch: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var prefix := str(ch + 1)
+	for f in ResourceLoader.list_directory(DIR + "voice/"):
+		if not f.ends_with(".wav"):
+			continue
+		var base := f.get_basename()
+		var tail := base.get_slice("_", base.get_slice_count("_") - 1)
+		if not tail.begins_with(prefix) and not (ch == 4 and base == "c_601"):
+			continue
+		var path := DIR + "voice/" + f
+		if _voice_cache.has(path) or not ResourceLoader.exists(path):
+			continue
+		_voice_cache[path] = load(path)
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 
 
 func _trim(name: String) -> float:
@@ -331,8 +367,15 @@ func _speak(id: String, gap: float) -> void:
 		_last_pa = _now
 	var path := DIR + "voice/%s.wav" % id
 	var secs: float = 1.2 + l.text.length() * 0.058
-	if ResourceLoader.exists(path):
-		_voice.stream = load(path)
+	if _voice_cache.has(path):
+		_voice.stream = _voice_cache[path]
+		secs = maxf(_voice.stream.get_length(), 1.0)
+		_voice.volume_db = 0.0
+		_voice.play()
+	elif ResourceLoader.exists(path):
+		var vs: AudioStream = load(path)
+		_voice_cache[path] = vs
+		_voice.stream = vs
 		secs = maxf(_voice.stream.get_length(), 1.0)
 		_voice.volume_db = 0.0
 		_voice.play()

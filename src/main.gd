@@ -48,6 +48,8 @@ func title() -> void:
 		back = load("res://src/ui/title_room.gd").new()
 		add_child(back)
 	menu.title()
+	if Game.is_web() and DisplayServer.get_name() != "headless":
+		Sfx.fetch_async(3.0)
 
 
 func _drop_level() -> void:
@@ -112,6 +114,10 @@ func play(ch: int) -> void:
 	menu.clear()
 	hud.visible = true
 	busy = false
+	if Game.is_web() and DisplayServer.get_name() != "headless":
+		Sfx.fetch_async(3.0)
+		Sfx.preload_chapter_voices(ch)
+		Warm.preload_web_background(level)
 	if Game.resume.is_empty() or Game.resume.get("chapter") != ch:
 		level.save_here()
 	if Game.is_web() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

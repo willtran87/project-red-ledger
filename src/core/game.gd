@@ -180,7 +180,7 @@ func code_name(code: int, pad: bool) -> String:
 	if not pad:
 		if code < 0:
 			return {1: "LEFT CLICK", 2: "RIGHT CLICK", 3: "MIDDLE CLICK", 4: "WHEEL UP", 5: "WHEEL DOWN"}.get(-code, "MOUSE %d" % -code)
-		return "NONE" if code == 0 else OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(code as Key) if DisplayServer.get_name() != "headless" else code as Key).to_upper()
+		return "NONE" if code == 0 else OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(code as Key) if (DisplayServer.get_name() != "headless" and not is_web()) else code as Key).to_upper()
 	var maker := Input.get_joy_name(0).to_lower()
 	var sony := maker.contains("ps4") or maker.contains("ps5") or maker.contains("dual") or maker.contains("playstation")
 	var names := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",

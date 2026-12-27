@@ -145,7 +145,7 @@ func _rain() -> void:
 		q.material = s
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.layers = 1 << 18
+	p.layers = (1 << 19) if RenderingServer.get_current_rendering_method() == "gl_compatibility" else (1 << 18)
 	p.position = Vector3(1, 6.5, -7.4)
 	p.visibility_aabb = AABB(Vector3(-10, -9, -4), Vector3(20, 10, 8))
 	add_child(p)

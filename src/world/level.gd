@@ -247,7 +247,7 @@ func _update_compat_shadows(force := false) -> void:
 		return
 	var cam := get_viewport().get_camera_3d()
 	var cp := cam.global_position if cam else player.eye()
-	if not force and cp.distance_squared_to(_shad_cam) < 0.09:
+	if not force and cp.distance_squared_to(_shad_cam) < 2.25:
 		return
 	_shad_cam = cp
 	var q: int = clampi(int(Game.settings.quality), 0, 3)
@@ -261,19 +261,24 @@ func _update_compat_shadows(force := false) -> void:
 			if not is_instance_valid(l) or l.light == null or not l.get_meta("shadow", false):
 				continue
 			if not room_vis or budget <= 0 or not l.light.visible or l.light.light_energy <= 0.01:
-				l.light.shadow_enabled = false
+				if l.light.shadow_enabled:
+					l.light.shadow_enabled = false
 				continue
 			var d2 := cp.distance_squared_to(l.global_position)
 			if d2 > 256.0:
-				l.light.shadow_enabled = false
+				if l.light.shadow_enabled:
+					l.light.shadow_enabled = false
 				continue
 			var score := d2 * (0.25 if in_cur else 1.0)
 			if l.light.shadow_enabled:
-				score *= 0.82
+				score *= 0.55
 			cands.append([score, l.light])
 	cands.sort_custom(func(a: Array, z: Array) -> bool: return a[0] < z[0])
 	for i in cands.size():
-		(cands[i][1] as Light3D).shadow_enabled = i < budget
+		var lt := cands[i][1] as Light3D
+		var want := i < budget
+		if lt.shadow_enabled != want:
+			lt.shadow_enabled = want
 
 
 ## Where people can walk. Baked once for ordinary bodies and once for large ones.
@@ -405,11 +410,19 @@ func rebake(done_with: Array = []) -> void:
 		return
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(_probe(), src, self)
+	if Game.is_web():
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	var spent := _rebake_for.duplicate()
 	_rebake_for.clear()
 	var count := _regions.size()
 	var left := [count]
 	for i in count:
+		if Game.is_web() and i > 0:
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
 		var nm := _mesh_for(i == 1)
 		var region: RID = _regions[i]
 		NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func() -> void:
@@ -961,8 +974,10 @@ func text(room: String, words: String, pos: Vector3, deg: float, size: float, co
 	l.font_size = 96
 	l.pixel_size = size / 96.0
 	l.outline_size = 0
-	l.modulate = col
-	l.shaded = opt.get("shaded", true)
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var want_shaded: bool = opt.get("shaded", true)
+	l.modulate = Color(col.r * 0.78, col.g * 0.78, col.b * 0.78, col.a) if (compat and want_shaded) else col
+	l.shaded = false if compat else want_shaded
 	l.double_sided = false
 	l.alpha_cut = Label3D.ALPHA_CUT_DISABLED
 	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -973,7 +988,7 @@ func text(room: String, words: String, pos: Vector3, deg: float, size: float, co
 	l.line_spacing = opt.get("gap", -8.0)
 	l.position = pos
 	l.rotation = Vector3(deg_to_rad(opt.get("tilt", 0.0)), deg_to_rad(deg), 0)
-	l.layers = r.layer
+	l.layers = (1 << 19) if compat else r.layer
 	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	l.visibility_range_end = maxf(size * 160.0, 18.0)
 	r.node.add_child(l)
@@ -1767,7 +1782,8 @@ func storm(room: String, opt := {}) -> void:
 		q.material = s
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # see-through, so it never did, but every lamp it fell past kept looking
-	p.layers = 1 << 18  # unshaded rain never needs decals
+	var r_compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	p.layers = (1 << 19) if r_compat else (1 << 18)  # unshaded rain never needs decals
 	p.position = Vector3(r.aabb.get_center().x, r.y + r.h, r.aabb.get_center().y)
 	p.visibility_aabb = AABB(Vector3(-r.aabb.size.x * 0.5, -r.h, -r.aabb.size.y * 0.5), Vector3(r.aabb.size.x, r.h, r.aabb.size.y))
 	r.node.add_child(p)
@@ -1777,6 +1793,8 @@ func storm(room: String, opt := {}) -> void:
 	l.light_energy = 0.0
 	l.visible = false  # only there for the flash: a dark light still draws all its shadows, every frame
 	l.shadow_enabled = opt.get("shadow", true)
+	if r_compat:
+		l.light_cull_mask = 0x7FFFF
 	l.position = Vector3(r.aabb.get_center().x, r.y + r.h - 0.5, r.aabb.get_center().y)
 	r.node.add_child(l)
 	storms.append({"l": l, "t": randf_range(3.0, 9.0), "f": -1.0})
@@ -1861,7 +1879,7 @@ func _process(dt: float) -> void:
 	_cull()
 	_shad_t -= dt
 	if _shad_t <= 0.0:
-		_shad_t = 0.15
+		_shad_t = 0.50
 		_update_compat_shadows(false)
 	_tick_storms(dt)
 	_heat_t -= dt

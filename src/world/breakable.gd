@@ -296,7 +296,8 @@ func give(info: Dictionary, instant := false) -> void:
 	if ends() != "bare" and not lets_through() and not def.get("firm", false):
 		if gone and collision_layer == 0:
 			remove_from_group("navmesh")
-		Game.level.ground_changed()
+		if not Game.is_web():
+			Game.level.ground_changed()
 	for m: Variant in marks:
 		if is_instance_valid(m):
 			m.queue_free()

@@ -73,7 +73,7 @@ func _ready() -> void:
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 22.0
 		l.distance_fade_length = 6.0
-		l.light_cull_mask = room_layer | (0xF << 16)
+		l.light_cull_mask = room_layer | ((0x7 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0xF) << 16)
 		add_child(l)
 
 

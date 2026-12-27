@@ -69,7 +69,7 @@ func setup(d: Dictionary, o: Dictionary, b: Builder) -> void:
 		l.light_color = c
 		l.light_energy = 1.6
 		l.omni_range = 5.0
-		l.light_cull_mask = door_layers | (0xF << 16)
+		l.light_cull_mask = door_layers | ((0x7 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0xF) << 16)
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 18.0
 		l.distance_fade_length = 4.0
@@ -132,7 +132,8 @@ func _status() -> void:
 	var g := Geo.new()
 	for z: float in [-1.0, 1.0]:
 		g.box("glow_white", Transform3D(Basis(), Vector3(0, height + 0.045, z * 0.2)), Vector3(minf(width * 0.5, 0.7), 0.05, 0.03), 0.0)
-	_lamp = g.build(self, 0xFFFF, false)[0]
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	_lamp = g.build(self, (1 << 19) if compat else 0xFFFF, false)[0]
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.disable_receive_shadows = true

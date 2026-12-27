@@ -53,7 +53,8 @@ func _ready() -> void:
 	_mat.shader = load("res://src/shaders/ground.gdshader")
 	_mat.set_shader_parameter("shape", {"wave": 0, "pool": 1, "mark": 2}[what])
 	_mesh.material_override = _mat
-	_mesh.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	_mesh.layers = (1 << 19) if compat else (1 << 18)  # outside Decal.cull_mask (0xFFFF)
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
 	if what == "pool":
@@ -62,6 +63,8 @@ func _ready() -> void:
 		l.light_energy = 1.4
 		l.omni_range = reach * 2.4
 		l.position.y = 0.5
+		if compat:
+			l.light_cull_mask = 0x7FFFF
 		add_child(l)
 		_loop = Sfx.loop("fireball_loop", self, -10.0)
 	_draw(0.0)

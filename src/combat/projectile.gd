@@ -76,7 +76,7 @@ func _ready() -> void:
 			_meshes[look] = sm
 		_core.mesh = _meshes[look]
 		_core.scale = Vector3.ONE * size
-		_core.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
+		_core.layers = (1 << 19) if RenderingServer.get_current_rendering_method() == "gl_compatibility" else (1 << 18)  # outside Decal.cull_mask (0xFFFF)
 		_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_core)
 	var l := OmniLight3D.new()
@@ -84,6 +84,8 @@ func _ready() -> void:
 	l.light_energy = d.light
 	l.omni_range = 5.0 + size * 6.0
 	l.light_volumetric_fog_energy = 0.7
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		l.light_cull_mask = 0x7FFFF
 	add_child(l)
 	if d.has("loop"):
 		Sfx.loop(d.loop, self, -4.0)

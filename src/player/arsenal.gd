@@ -86,7 +86,8 @@ func _load_view(id: String) -> Node3D:
 	var m := Mats.model("weapons/" + id, "view")
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.layers = 1 << 17
+		if mi.layers != (1 << 19):
+			mi.layers = 1 << 17
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		mi.extra_cull_margin = 2.0
 	return m
@@ -119,6 +120,13 @@ func fetch(show_: bool) -> void:
 			_models[id].visible = show_
 			_models[id].position = Vector3(0, 0, -0.9) if show_ else Vector3.ZERO
 	_fist.visible = show_
+
+
+func fetch_one(id: String) -> void:
+	if DEFS.has(id) and not _models.has(id):
+		_models[id] = _load_view(id)
+		_holder.add_child(_models[id])
+		_models[id].visible = false
 
 
 func add(id: String, load := 0) -> bool:
