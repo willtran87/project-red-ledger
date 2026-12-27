@@ -5,6 +5,10 @@ const WARM := Color("fff0dc")
 const DAY := ["office", "claims", "conf", "hall", "brk", "wash", "lobby", "corr", "mail", "sort", "dock"]
 
 
+func _needs_big_nav() -> bool:
+	return false
+
+
 func plan() -> void:
 	look = {"fog": 0.010, "ambient_energy": 0.24, "exposure": 1.35}
 	b.room("office", [0, 0, 7, 6], 0, 2.9, "office")

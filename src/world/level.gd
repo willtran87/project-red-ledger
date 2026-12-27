@@ -70,8 +70,15 @@ const COMPAT_SHADOW_MAX := [0, 3, 4, 6]
 var _shad_t := 0.0
 var _shad_cam := Vector3(1e9, 1e9, 1e9)
 var _props := {}  ## room id -> [Node3D]
+var _portals := {}  ## room id -> {neighbor_id -> {"always": bool, "doors": Array}}
+var _vis_now := {}
+var _portal_dirty := false
 
 static var _nav_cache := {}
+
+
+func _needs_big_nav() -> bool:
+	return true
 
 
 func plan() -> void:
@@ -127,7 +134,7 @@ func raise_up(progress: Callable) -> void:
 		if _maps.values().all(func(m: RID) -> bool: return NavigationServer3D.map_get_iteration_id(m) > 0 and NavigationServer3D.map_get_closest_point(m, start_pos + Vector3.ONE) != Vector3.ZERO):
 			break
 		await get_tree().physics_frame
-	_see_rooms()
+	await _see_rooms()
 	lap.call("visibility")
 	story()
 	lap.call("story")
@@ -139,6 +146,7 @@ func raise_up(progress: Callable) -> void:
 		for l: Lamp in lamps.get(r.id, []):
 			l.set_energy(l.level if l.mode != Lamp.OFF else 0.0)
 	_merge_static_props()
+	_build_portals()
 	apply_quality()
 	_cull(true)
 
@@ -179,8 +187,11 @@ func _exit_tree() -> void:
 	_regions = []
 	for m: RID in rids_:
 		NavigationServer3D.free_rid(m)
+	var freed_maps := {}
 	for m: RID in _maps.values():
-		NavigationServer3D.free_rid(m)
+		if not freed_maps.has(m):
+			freed_maps[m] = true
+			NavigationServer3D.free_rid(m)
 
 
 func apply_quality() -> void:
@@ -237,7 +248,7 @@ func _update_compat_shadows(force := false) -> void:
 	_shad_cam = cp
 	var q: int = clampi(int(Game.settings.quality), 0, 3)
 	var budget: int = COMPAT_SHADOW_MAX[q]
-	var see: Dictionary = _pvs.get(_room_now, {})
+	var see: Dictionary = _vis_now if not _vis_now.is_empty() else _pvs.get(_room_now, {})
 	var cands: Array = []
 	for rid: String in lamps:
 		var room_vis := see.is_empty() or see.has(rid)
@@ -263,8 +274,9 @@ func _bake() -> void:
 	var key: String = Game.CHAPTERS[Game.chapter].id if Game.chapter < Game.CHAPTERS.size() else "test"
 	if not _nav_cache.has(key):
 		NavigationServer3D.parse_source_geometry_data(probe, src, self)
+	var sizes: Array = [false, true] if _needs_big_nav() else [false]
 	var left := [0]
-	for big: bool in [false, true]:
+	for big: bool in sizes:
 		_lay_map(big)
 		var region := _regions[-1]
 		if _nav_cache.has(key):
@@ -282,19 +294,22 @@ func _bake() -> void:
 			await get_tree().process_frame
 	while left[0] > 0:
 		await get_tree().process_frame
+	if not _needs_big_nav():
+		_maps[true] = _maps[false]
 	if has_meta("nav") and key != "test":
 		_nav_cache[key] = get_meta("nav")
 	var made: Array = _nav_cache[key] if _nav_cache.has(key) else get_meta("nav", [])
-	for i in mini(made.size(), 2):
+	for i in mini(made.size(), sizes.size()):
 		await _make_sure(i, made[i])
 	for l: Dictionary in get_meta("links", []):
 		_add_link(l)
 
 
 func _lay_map(big: bool) -> void:
+	var cs := 0.25 if Game.is_web() else 0.2
 	var map := NavigationServer3D.map_create()
 	NavigationServer3D.map_set_up(map, Vector3.UP)
-	NavigationServer3D.map_set_cell_size(map, 0.2)
+	NavigationServer3D.map_set_cell_size(map, cs)
 	NavigationServer3D.map_set_cell_height(map, 0.2)
 	NavigationServer3D.map_set_active(map, true)
 	_maps[big] = map
@@ -339,7 +354,7 @@ func _probe() -> NavigationMesh:
 
 func _mesh_for(big: bool) -> NavigationMesh:
 	var nm := NavigationMesh.new()
-	nm.cell_size = 0.2
+	nm.cell_size = 0.25 if Game.is_web() else 0.2
 	nm.cell_height = 0.2
 	nm.agent_radius = 1.0 if big else 0.4
 	nm.agent_height = 2.0
@@ -364,8 +379,9 @@ func rebake(done_with: Array = []) -> void:
 	NavigationServer3D.parse_source_geometry_data(_probe(), src, self)
 	var spent := _rebake_for.duplicate()
 	_rebake_for.clear()
-	var left := [2]
-	for i in 2:
+	var count := _regions.size()
+	var left := [count]
+	for i in count:
 		var nm := _mesh_for(i == 1)
 		var region: RID = _regions[i]
 		NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func() -> void:
@@ -390,7 +406,11 @@ func way(id: String, from: Vector3, to: Vector3, both := true, on := true) -> vo
 
 
 func _add_link(l: Dictionary) -> void:
+	var seen_maps := {}
 	for map: RID in _maps.values():
+		if seen_maps.has(map):
+			continue
+		seen_maps[map] = true
 		var r := NavigationServer3D.link_create()
 		NavigationServer3D.link_set_map(r, map)
 		NavigationServer3D.link_set_start_position(r, l.a)
@@ -421,6 +441,16 @@ func near_floor(p: Vector3, big := false) -> Vector3:
 
 ## Casts lines between every pair of rooms and remembers which can see each other.
 func _see_rooms() -> void:
+	var double_sided: Array[ConcavePolygonShape3D] = []
+	for r in b.order:
+		for cs: CollisionShape3D in r.node.find_children("*", "CollisionShape3D", true, false):
+			if cs.shape is ConcavePolygonShape3D:
+				var conc := cs.shape as ConcavePolygonShape3D
+				if not conc.backface_collision:
+					conc.backface_collision = true
+					double_sided.append(conc)
+	if not double_sided.is_empty():
+		await get_tree().physics_frame
 	var space := get_world_3d().direct_space_state
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -463,13 +493,59 @@ func _see_rooms() -> void:
 			if touch:
 				_pvs[a][c] = true
 				_pvs[c][a] = true
+	for conc in double_sided:
+		conc.backface_collision = false
 	for k in breakables:
 		k.shown(k.there)
+
+
+func portal_changed() -> void:
+	_portal_dirty = true
+
+
+func _build_portals() -> void:
+	_portals.clear()
+	for r in b.order:
+		_portals[r.id] = {}
+	var add_edge := func(a: String, c: String, always: bool, d: Door) -> void:
+		if not _portals.has(a) or not _portals.has(c) or a == c:
+			return
+		for pair: Array in [[a, c], [c, a]]:
+			var u: String = pair[0]
+			var v: String = pair[1]
+			if not _portals[u].has(v):
+				_portals[u][v] = {"always": false, "doors": []}
+			var entry: Dictionary = _portals[u][v]
+			if always:
+				entry.always = true
+			if d != null and not (entry.doors as Array).has(d):
+				(entry.doors as Array).append(d)
+	for r in b.order:
+		for e: Dictionary in r.edges:
+			if e.other == null:
+				continue
+			if e.open:
+				add_edge.call(r.id, e.other.id, true, null)
+			for q: Dictionary in e.holes:
+				if q.door.opt.get("window", false):
+					add_edge.call(r.id, e.other.id, true, null)
+	for d: Door in doors.values():
+		if is_instance_valid(d) and d.rooms.size() >= 2:
+			add_edge.call(d.rooms[0], d.rooms[1], not d.opaque, d if d.opaque else null)
 
 
 func reveal(a: String, c: String) -> void:
 	_pvs[a][c] = true
 	_pvs[c][a] = true
+	if _portals.has(a) and _portals.has(c):
+		for pair: Array in [[a, c], [c, a]]:
+			var u: String = pair[0]
+			var v: String = pair[1]
+			if not _portals[u].has(v):
+				_portals[u][v] = {"always": true, "doors": []}
+			else:
+				_portals[u][v].always = true
+	_portal_dirty = true
 
 
 func _cull(force := false) -> void:
@@ -479,10 +555,39 @@ func _cull(force := false) -> void:
 		return
 	player.room = r
 	visited[r.id] = true
-	if r.id == _room_now and not force:
+	if r.id == _room_now and not force and not _portal_dirty:
 		return
 	_room_now = r.id
-	var see: Dictionary = _pvs.get(r.id, {})
+	_portal_dirty = false
+	var pvs_set: Dictionary = _pvs.get(r.id, {r.id: true})
+	var see := {}
+	if _portals.is_empty() or _portals.get(r.id, {}).is_empty():
+		see = pvs_set
+	else:
+		var reachable := {r.id: true}
+		var queue: Array[String] = [r.id]
+		var qi := 0
+		while qi < queue.size():
+			var u := queue[qi]
+			qi += 1
+			var adj: Dictionary = _portals.get(u, {})
+			for v: String in adj:
+				if reachable.has(v):
+					continue
+				var edge: Dictionary = adj[v]
+				var open_now: bool = edge.always
+				if not open_now:
+					for d: Door in edge.doors:
+						if is_instance_valid(d) and not d.blocks_sight():
+							open_now = true
+							break
+				if open_now:
+					reachable[v] = true
+					queue.append(v)
+		for id: String in pvs_set:
+			if id == r.id or reachable.has(id):
+				see[id] = true
+	_vis_now = see
 	for o in b.order:
 		o.node.visible = see.has(o.id)
 	for d: Door in doors.values():
@@ -498,7 +603,7 @@ func _cull(force := false) -> void:
 
 
 func in_sight(room: String) -> bool:
-	return _pvs.get(_room_now, {}).has(room)
+	return _vis_now.has(room) if not _vis_now.is_empty() else _pvs.get(_room_now, {}).has(room)
 
 
 # ------------------------------------------------------------------ placing things

@@ -20,6 +20,8 @@ var _lights: OmniLight3D
 var _nag := 0.0
 var _shutter := false
 var _tone := -1
+var opaque := false
+var _was_blocking := false
 
 const TONES := {"red": Color("ff2a34"), "cyan": Color("38d6f5"), "yellow": Color("ffc53a")}
 const NAMES := {"red": "red", "cyan": "blue", "yellow": "yellow"}
@@ -36,6 +38,8 @@ func setup(d: Dictionary, o: Dictionary, b: Builder) -> void:
 	basis = d.basis
 	var look: String = o.get("look", {"service": "service", "plant": "service", "exec": "exec", "machine": "machine", "archive": "service", "yard": "service"}.get(b.rooms[d.a].style, "office"))
 	_shutter = look == "shutter"
+	opaque = look != "office"
+	_was_blocking = blocks_sight()
 	var door_layers: int = (b.rooms[d.a].layer if b.rooms.has(d.a) else 0xFFFF) | (b.rooms[d.b].layer if b.rooms.has(d.b) else 0xFFFF)
 	var n := 1 if _shutter else 2
 	for i in n:
@@ -170,9 +174,22 @@ func lock_() -> void:
 
 
 ## Shut for the length of a fight.
+func blocks_sight() -> bool:
+	return opaque and _k <= 0.001 and _want <= 0.0
+
+
+func _sync_portal() -> void:
+	var b_now := blocks_sight()
+	if b_now != _was_blocking:
+		_was_blocking = b_now
+		if Game.level:
+			Game.level.portal_changed()
+
+
 func seal() -> void:
 	sealed = true
 	_want = 0.0
+	_sync_portal()
 	if _lamp == null:
 		_status()
 	_tint()
@@ -189,6 +206,7 @@ func release(instant := false) -> void:
 func hold_open(on := true) -> void:
 	opt["stay"] = on
 	_want = 1.0 if on else 0.0
+	_sync_portal()
 
 
 func _physics_process(dt: float) -> void:
@@ -229,12 +247,14 @@ func _physics_process(dt: float) -> void:
 	var want := 1.0 if near or (opt.get("stay", false) and not sealed) else 0.0
 	if want != _want and (want > 0.0 or not _blocked()):
 		_want = want
+		_sync_portal()
 		if want > 0.0:
 			opened_once = opened_once or close
 		Sfx.at("shutter" if _shutter else ("door_open" if want > 0.0 else "door_close"), c, -4.0)
 	if _k != _want:
 		_k = move_toward(_k, _want, dt * (1.6 if _shutter else 4.2))
 		_place()
+		_sync_portal()
 
 
 func _blocked() -> bool:

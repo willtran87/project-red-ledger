@@ -4,9 +4,12 @@ extends Control
 
 var data := {}
 var marks: Array = []  ## filled in as the tally counts up
-var stamp_k := -1.0
+var stamp_k := -1.0:
+	set(v):
+		if stamp_k != v:
+			stamp_k = v
+			queue_redraw()
 var grade := ""
-var _t := 0.0
 var pad := 64.0
 
 
@@ -37,8 +40,7 @@ func measure() -> float:
 	return y + pad + float(data.get("extra", 0))
 
 
-func _process(dt: float) -> void:
-	_t += dt
+func refresh() -> void:
 	queue_redraw()
 
 

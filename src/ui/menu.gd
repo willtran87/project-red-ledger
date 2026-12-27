@@ -492,11 +492,15 @@ func loading(ch: int) -> ColorRect:
 	return bar
 
 
+static var _papers_cache: Dictionary = {}
+
+
 func read(doc: String) -> void:
 	clear()
 	_screen = "read"
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://src/story/papers.json"))[doc]
-	_paper(d, "Put down", func() -> void: chose.emit("resume", null))
+	if _papers_cache.is_empty():
+		_papers_cache = JSON.parse_string(FileAccess.get_file_as_string("res://src/story/papers.json"))
+	_paper(_papers_cache[doc], "Put down", func() -> void: chose.emit("resume", null))
 
 
 func _paper(d: Dictionary, words: String, fn: Callable) -> Form:
@@ -560,6 +564,7 @@ func tally(t: Dictionary, ch: int) -> void:
 		if not is_instance_valid(f):
 			return
 		f.data.rows[i][1] = rows[i][1]
+		f.refresh()
 		Sfx.play("ui_type", -2.0, 1.0, 0.05, "UI")
 	await _beat(0.5)
 	if not is_instance_valid(f):
