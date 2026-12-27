@@ -138,6 +138,36 @@ static func get_mat(name: String, variant := "") -> Material:
 
 
 static func _glass(name: String, variant: String) -> Material:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var sp := "res://src/shaders/glass_web.gdshader"
+		if not _shaders.has(sp):
+			_shaders[sp] = load(sp)
+		var sm := ShaderMaterial.new()
+		sm.resource_name = name
+		sm.shader = _shaders[sp]
+		var col := Color(0.55, 0.63, 0.62, 0.10)
+		var r := 0.04
+		var em := Color.BLACK
+		var em_e := 0.0
+		if name == "glass_dirty":
+			col = Color(0.5, 0.52, 0.5, 0.55)
+			r = 0.38
+		elif name == "glass_broken":
+			col = Color(0.74, 0.86, 0.84, 0.42)
+			r = 0.2
+			em = Color(0.55, 0.68, 0.68)
+			em_e = 0.05
+		elif name == "glass_red":
+			col = Color(0.6, 0.02, 0.04, 0.45)
+			em = Color(0.5, 0.01, 0.02)
+			em_e = 1.0
+		sm.set_shader_parameter("albedo_color", col)
+		sm.set_shader_parameter("rough", r)
+		sm.set_shader_parameter("spec", 0.9)
+		sm.set_shader_parameter("emission_color", em)
+		sm.set_shader_parameter("emission_energy", em_e)
+		sm.set_shader_parameter("held", variant == "view")
+		return sm
 	var m := StandardMaterial3D.new()
 	if variant == "view":
 		m.use_z_clip_scale = true

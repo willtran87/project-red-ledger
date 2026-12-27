@@ -131,14 +131,21 @@ func _rain() -> void:
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = Vector2(0.01, 0.4)
-	var s := StandardMaterial3D.new()
-	s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	s.albedo_color = Color(0.65, 0.75, 0.9, 0.22)
-	s.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	q.material = s
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://src/shaders/rain_web.gdshader")
+		sm.set_shader_parameter("color", Color(0.65, 0.75, 0.9, 0.22))
+		q.material = sm
+	else:
+		var s := StandardMaterial3D.new()
+		s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		s.albedo_color = Color(0.65, 0.75, 0.9, 0.22)
+		s.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		q.material = s
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.layers = 1 << 18
 	p.position = Vector3(1, 6.5, -7.4)
 	p.visibility_aabb = AABB(Vector3(-10, -9, -4), Vector3(20, 10, 8))
 	add_child(p)

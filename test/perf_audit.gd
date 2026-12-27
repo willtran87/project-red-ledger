@@ -35,6 +35,13 @@ func _run() -> void:
 		var gp_chk := Fx._particles(1, 0.5, 1.0)
 		_check(gp_chk.layers == (1 << 18) and (gp_chk.layers & 0xFFFF) == 0, "Fx._particles() must use layer 1<<18 (disjoint from Decal.cull_mask 0xFFFF), got 0x%x" % gp_chk.layers)
 		gp_chk.free()
+		for sh_path: String in ["res://src/shaders/glass_web.gdshader", "res://src/shaders/scrap_web.gdshader", "res://src/shaders/shard_web.gdshader", "res://src/shaders/puff_web.gdshader", "res://src/shaders/rain_web.gdshader"]:
+			_check(ResourceLoader.exists(sh_path), "Missing Web shader %s" % sh_path)
+			if ResourceLoader.exists(sh_path):
+				_check(load(sh_path) is Shader, "Failed to load Web shader %s" % sh_path)
+		if renderer == "gl_compatibility":
+			var gm := Mats.get_mat("glass", "")
+			_check(gm is ShaderMaterial and (gm as ShaderMaterial).shader != null and (gm as ShaderMaterial).shader.resource_path.ends_with("glass_web.gdshader"), "Mats.get_mat('glass') must use glass_web.gdshader under gl_compatibility")
 	var tr_t0 := Time.get_ticks_msec()
 	var tr: Node3D = load("res://src/ui/title_room.gd").new()
 	get_tree().root.add_child(tr)

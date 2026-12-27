@@ -76,6 +76,7 @@ func _ready() -> void:
 			_meshes[look] = sm
 		_core.mesh = _meshes[look]
 		_core.scale = Vector3.ONE * size
+		_core.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
 		_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_core)
 	var l := OmniLight3D.new()

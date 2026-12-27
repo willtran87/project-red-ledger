@@ -53,6 +53,7 @@ func _ready() -> void:
 	_mat.shader = load("res://src/shaders/ground.gdshader")
 	_mat.set_shader_parameter("shape", {"wave": 0, "pool": 1, "mark": 2}[what])
 	_mesh.material_override = _mat
+	_mesh.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
 	if what == "pool":

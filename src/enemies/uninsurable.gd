@@ -167,9 +167,12 @@ func _ready() -> void:
 	cy.radial_segments = 10
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		m.disable_receive_shadows = true
 	m.albedo_color = Color(6.0, 0.35, 0.3)
 	cy.material = m
 	_beam.mesh = cy
+	_beam.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.top_level = true
 	_beam.visible = false

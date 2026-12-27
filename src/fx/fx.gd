@@ -19,9 +19,20 @@ var _light_i := 0
 var _chunks: Array[RigidBody3D] = []
 var _busy := 0.0  ## seconds until the last streak, ring or flash has gone
 var _tex := {}
+var _flat_curve: CurveTexture
 var _root: Node3D
 var shake := 0.0  ## read by the camera
 var kick := Vector2.ZERO
+
+
+func _unit_curve() -> CurveTexture:
+	if _flat_curve == null:
+		var c := Curve.new()
+		c.add_point(Vector2(0, 1))
+		c.add_point(Vector2(1, 1))
+		_flat_curve = CurveTexture.new()
+		_flat_curve.curve = c
+	return _flat_curve
 
 
 func _ready() -> void:
@@ -79,6 +90,7 @@ func bind(level: Node3D) -> void:
 		mat.shader = sh
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
 		m.visible = false
 		_root.add_child(m)
 		_tracers.append({"m": m, "t": 0.0, "life": 1.0, "a": Vector3.ZERO, "b": Vector3.ZERO, "w": 0.05})
@@ -92,6 +104,7 @@ func bind(level: Node3D) -> void:
 		mat.set_shader_parameter("shape", 1)
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.layers = 1 << 18  # outside Decal.cull_mask (0xFFFF)
 		m.visible = false
 		_root.add_child(m)
 		_rings.append({"m": m, "t": 0.0, "life": 1.0, "r": 1.0})
@@ -177,6 +190,15 @@ func _sparks(n: int, col: Color, speed: float, life: float) -> GPUParticles3D:
 	var ct := CurveTexture.new()
 	ct.curve = c
 	m.scale_curve = ct
+	if Game.is_web():
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = 0.01
+		m.angle_min = 0.001
+		m.angle_max = 0.001
+		m.angular_velocity_min = 0.001
+		m.angular_velocity_max = 0.001
+		m.tangential_accel_min = 0.001
+		m.tangential_accel_max = 0.001
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = Vector2(0.007, 0.075)
@@ -212,11 +234,14 @@ func _puffs(n: int, s0: float, s1: float, life: float, speed: float, col: Color,
 	var ct := CurveTexture.new()
 	ct.curve = c
 	m.scale_curve = ct
+	if Game.is_web():
+		m.tangential_accel_min = 0.001
+		m.tangential_accel_max = 0.001
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = Vector2(s1, s1)
 	var s := ShaderMaterial.new()
-	s.shader = load("res://src/shaders/puff.gdshader")
+	s.shader = load("res://src/shaders/puff_web.gdshader" if RenderingServer.get_current_rendering_method() == "gl_compatibility" else "res://src/shaders/puff.gdshader")
 	s.set_shader_parameter("smoke_color", col)
 	s.set_shader_parameter("heat", heat)
 	s.set_shader_parameter("density", density)
@@ -231,6 +256,11 @@ func _scraps(n: int, speed: float, life: float, size: float, burn := Color.BLACK
 	m.damping_min = 2.2
 	m.damping_max = 4.5
 	if Game.is_web():
+		m.scale_curve = _unit_curve()
+		m.angle_min = 0.001
+		m.angle_max = 0.001
+		m.angular_velocity_min = 0.001
+		m.angular_velocity_max = 0.001
 		m.tangential_accel_min = -1.8
 		m.tangential_accel_max = 1.8
 	else:
@@ -245,7 +275,7 @@ func _scraps(n: int, speed: float, life: float, size: float, burn := Color.BLACK
 	var q := QuadMesh.new()
 	q.size = Vector2(size, size * 1.3)
 	var s := ShaderMaterial.new()
-	s.shader = load("res://src/shaders/scrap.gdshader")
+	s.shader = load("res://src/shaders/scrap_web.gdshader" if RenderingServer.get_current_rendering_method() == "gl_compatibility" else "res://src/shaders/scrap.gdshader")
 	s.set_shader_parameter("tex", load("res://assets/tex/fx/scraps.png"))
 	s.set_shader_parameter("burn", burn)
 	q.material = s
@@ -263,11 +293,19 @@ func _bits(n: int, speed: float, life: float, size: Vector2, a: Color, b: Color,
 	m.scale_max = 1.5
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	m.emission_sphere_radius = 0.42
+	if Game.is_web():
+		m.scale_curve = _unit_curve()
+		m.angle_min = 0.001
+		m.angle_max = 0.001
+		m.angular_velocity_min = 0.001
+		m.angular_velocity_max = 0.001
+		m.tangential_accel_min = 0.001
+		m.tangential_accel_max = 0.001
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = size
 	var s := ShaderMaterial.new()
-	s.shader = load("res://src/shaders/shard.gdshader")
+	s.shader = load("res://src/shaders/shard_web.gdshader" if RenderingServer.get_current_rendering_method() == "gl_compatibility" else "res://src/shaders/shard.gdshader")
 	s.set_shader_parameter("color", a)
 	s.set_shader_parameter("color_b", b)
 	for k: String in look:

@@ -1750,16 +1750,21 @@ func storm(room: String, opt := {}) -> void:
 	p.process_material = m
 	var q := QuadMesh.new()
 	q.size = Vector2(0.012, 0.5)
-	var s := StandardMaterial3D.new()
-	s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	s.albedo_color = Color(0.65, 0.75, 0.9, 0.2)
-	s.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://src/shaders/rain_web.gdshader")
+		sm.set_shader_parameter("color", Color(0.65, 0.75, 0.9, 0.2))
+		q.material = sm
+	else:
+		var s := StandardMaterial3D.new()
+		s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		s.albedo_color = Color(0.65, 0.75, 0.9, 0.2)
+		s.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		s.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 		s.distance_fade_min_distance = 0.8
 		s.distance_fade_max_distance = 5.0
-	q.material = s
+		q.material = s
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # see-through, so it never did, but every lamp it fell past kept looking
 	p.layers = 1 << 18  # unshaded rain never needs decals
