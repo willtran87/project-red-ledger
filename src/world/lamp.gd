@@ -61,6 +61,8 @@ func set_energy(k: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_t += dt
 	var moved := false
 	if twin:
@@ -105,26 +107,41 @@ static func troffer(r: Builder.Room, at: Vector3, col := Color("fff0dc"), e := 1
 	var f := Geo.new()
 	f.rect("lamp_white", Vector3(-size.x * 0.48, -0.029, -size.y * 0.46), Vector3(size.x * 0.96, 0, 0), Vector3(0, 0, size.y * 0.92))
 	l.shell = f.build(l, r.layer, false)[0]
-	var a := AreaLight3D.new()
-	a.area_size = size * 0.94
-	a.area_range = maxf(r.h * 3.2, 11.0)
-	a.rotation.x = -PI * 0.5
-	a.position.y = -0.04
-	_light(a, col, e, r, shadow)
-	l.energy = e
-	l.light = a
-	l.add_child(a)
-	var s := SpotLight3D.new()
-	s.spot_range = a.area_range
-	s.spot_angle = 82.0
-	s.spot_angle_attenuation = 0.9
-	s.light_size = 0.3
-	s.rotation.x = -PI * 0.5
-	s.position.y = -0.04
-	_light(s, col, 0.0, r, shadow)
-	s.visible = false
-	l.twin = s
-	l.add_child(s)
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if compat:
+		var s := SpotLight3D.new()
+		s.spot_range = maxf(r.h * 3.2, 11.0)
+		s.spot_angle = 82.0
+		s.spot_angle_attenuation = 0.9
+		s.light_size = 0.3
+		s.rotation.x = -PI * 0.5
+		s.position.y = -0.04
+		_light(s, col, e * TWIN, r, shadow)
+		l.energy = e * TWIN
+		l.light = s
+		l.twin = null
+		l.add_child(s)
+	else:
+		var a := AreaLight3D.new()
+		a.area_size = size * 0.94
+		a.area_range = maxf(r.h * 3.2, 11.0)
+		a.rotation.x = -PI * 0.5
+		a.position.y = -0.04
+		_light(a, col, e, r, shadow)
+		l.energy = e
+		l.light = a
+		l.add_child(a)
+		var s := SpotLight3D.new()
+		s.spot_range = a.area_range
+		s.spot_angle = 82.0
+		s.spot_angle_attenuation = 0.9
+		s.light_size = 0.3
+		s.rotation.x = -PI * 0.5
+		s.position.y = -0.04
+		_light(s, col, 0.0, r, shadow)
+		s.visible = false
+		l.twin = s
+		l.add_child(s)
 	r.node.add_child(l)
 	return l
 

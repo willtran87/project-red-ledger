@@ -209,3 +209,18 @@ static func forget() -> void:
 	for n: Node in _models.values():
 		n.free()
 	_models.clear()
+
+
+## Swaps between the Early-Z-friendly opaque `local` shader and the discard-capable `dissolve` shader.
+static func set_dissolve(mi: MeshInstance3D, active: bool) -> void:
+	if not is_instance_valid(mi) or mi.mesh == null:
+		return
+	var from_suffix := "surface_local.gdshader" if active else "surface_dissolve.gdshader"
+	var to_variant := "dissolve" if active else "local"
+	var ov := mi.material_override as ShaderMaterial
+	if ov and ov.resource_name != "" and ov.shader and ov.shader.resource_path.ends_with(from_suffix):
+		mi.material_override = get_mat(ov.resource_name, to_variant)
+	for i in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(i) as ShaderMaterial
+		if m and m.resource_name != "" and m.shader and m.shader.resource_path.ends_with(from_suffix):
+			mi.set_surface_override_material(i, get_mat(m.resource_name, to_variant))

@@ -592,8 +592,10 @@ func _process(dt: float) -> void:
 		var left: float = c.get_meta("die") - dt
 		c.set_meta("die", left)
 		if left < 1.0:
+			var d := clampf(1.0 - left, 0.0, 1.0)
 			for mi: MeshInstance3D in _meshes(c):
-				mi.set_instance_shader_parameter("dissolve", clampf(1.0 - left, 0.0, 1.0))
+				Mats.set_dissolve(mi, d > 0.0)
+				mi.set_instance_shader_parameter("dissolve", d)
 		if left <= 0.0:
 			_chunks.remove_at(i)
 			c.queue_free()

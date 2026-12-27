@@ -60,6 +60,19 @@ def patch_web_imports(work: Path) -> int:
                 imp.write_text(updated, encoding="utf-8")
                 patched += 1
 
+    icon_imp = work / "icon.svg.import"
+    if icon_imp.is_file():
+        itext = icon_imp.read_text(encoding="utf-8")
+        iupdated = re.sub(
+            r"^compress/high_quality=true$",
+            "compress/high_quality=false",
+            itext,
+            flags=re.MULTILINE,
+        )
+        if iupdated != itext:
+            icon_imp.write_text(iupdated, encoding="utf-8")
+            patched += 1
+
     proj = work / "project.godot"
     ptext = proj.read_text(encoding="utf-8")
     pupdated = re.sub(
@@ -93,6 +106,11 @@ def main() -> int:
     parser.add_argument("--godot", required=True, help="Path to Godot 4.8 executable.")
     parser.add_argument("--out", default="dist", help="Output directory (default: dist).")
     parser.add_argument(
+        "--audit",
+        action="store_true",
+        help="Run test/perf_audit.tscn -- assert under gl_compatibility after importing.",
+    )
+    parser.add_argument(
         "--in-place",
         action="store_true",
         help="Modify the current repo directory directly (for ephemeral CI runners).",
@@ -120,6 +138,11 @@ def main() -> int:
             [godot, "--headless", "--path", str(work), "res://test/check.tscn"],
             "Script & shader check",
         )
+        if args.audit:
+            run_step(
+                [godot, "--headless", "--rendering-method", "gl_compatibility", "--path", str(work), "--quit-after", "3600", "res://test/perf_audit.tscn", "--", "assert"],
+                "Performance & regression audit (gl_compatibility)",
+            )
         out_dir.mkdir(parents=True, exist_ok=True)
         index_html = out_dir / "index.html"
         run_step(

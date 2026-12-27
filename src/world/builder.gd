@@ -142,7 +142,7 @@ func build() -> void:
 		_pillar(q)
 	for r in order:
 		r.geo.build(r.node, r.layer)
-		r.props.build(r.node, r.layer)
+		r.props.build(r.node, r.layer, false)
 		_merge_faces(r)
 		r.geo.build_body(r.node)
 	_occluders()
@@ -490,7 +490,7 @@ static func _teeth(holder: Node3D, layer: int, mat: String, w: float, h: float, 
 
 
 func _occluders() -> void:
-	if occ_v.is_empty():
+	if occ_v.is_empty() or Game.is_web():
 		return
 	var o := ArrayOccluder3D.new()
 	o.set_arrays(occ_v, occ_i)

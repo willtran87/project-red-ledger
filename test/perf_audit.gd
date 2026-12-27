@@ -1,0 +1,210 @@
+extends Node
+## Profiles Title Room and Chapters I–V for draw calls, triangles, shadow cost,
+## lights, shaders, load/warm-up timings, and non-indexed geometry.
+##   godot --headless --path . res://test/perf_audit.tscn [-- assert] [-- web]
+
+var _do_assert := false
+var _sim_web := false
+var _failures: Array[String] = []
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	_do_assert = args.has("assert")
+	_sim_web = args.has("web")
+	call_deferred("_run")
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		_failures.append(msg)
+		print("FAIL: %s" % msg)
+
+
+func _run() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var renderer := RenderingServer.get_current_rendering_method()
+	print("====================================================================")
+	print("PERF_AUDIT renderer=%s engine=%s assert=%s" % [renderer, Engine.get_version_info().string, _do_assert])
+	print("====================================================================")
+
+	# 1. Title Room
+	var tr_t0 := Time.get_ticks_msec()
+	var tr: Node3D = load("res://src/ui/title_room.gd").new()
+	get_tree().root.add_child(tr)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var tr_ms := Time.get_ticks_msec() - tr_t0
+	var tr_m := _measure("TITLE", tr, tr_ms, 0)
+	_assert_scene("TITLE", tr_m, renderer)
+	tr.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 2. Chapters I..V
+	for ch in Game.CHAPTERS.size():
+		var c: Dictionary = Game.CHAPTERS[ch]
+		Game.chapter = ch
+		Game.resume = {}
+		Game.carry = {}
+		var tb0 := Time.get_ticks_msec()
+		var lvl: Level = (load(c.script) as GDScript).new()
+		get_tree().root.add_child(lvl)
+		await lvl.raise_up(func(_k: float) -> void: await get_tree().process_frame)
+		var tb := Time.get_ticks_msec() - tb0
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var m := _measure("CH%d" % [ch + 1], lvl, tb, lvl.b.order.size())
+		# Measure Warm.run headless CPU time
+		var tw0 := Time.get_ticks_msec()
+		await Warm.run(lvl, 2)
+		var tw := Time.get_ticks_msec() - tw0
+		print("  WARM CH%d warm_cpu_ms=%d" % [ch + 1, tw])
+		_assert_scene("CH%d" % [ch + 1], m, renderer)
+		get_tree().root.remove_child(lvl)
+		lvl.free()
+		Mats.forget()
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+	if _do_assert:
+		if _failures.is_empty():
+			print("PERF_AUDIT OK (0 failures)")
+			get_tree().quit(0)
+		else:
+			print("PERF_AUDIT FAILED (%d failures)" % _failures.size())
+			get_tree().quit(1)
+	else:
+		print("PERF_AUDIT DONE (baseline mode)")
+		get_tree().quit(0)
+
+
+func _assert_scene(label: String, m: Dictionary, renderer: String) -> void:
+	if not _do_assert:
+		return
+	_check(m.non_indexed == 0, "%s has %d non-indexed surfaces" % [label, m.non_indexed])
+	_check(m.zero_shadow_lights == 0, "%s has %d visible zero-energy shadow lights" % [label, m.zero_shadow_lights])
+	if renderer == "gl_compatibility":
+		_check(m.lights.AreaLight3D == 0, "%s has %d AreaLight3D nodes under gl_compatibility" % [label, m.lights.AreaLight3D])
+	_check(m.enemy_discard_surfaces == 0, "%s has %d live enemy surfaces using a discard shader" % [label, m.enemy_discard_surfaces])
+
+
+func _measure(label: String, node: Node, build_ms: int, rooms: int) -> Dictionary:
+	var meshes := 0
+	var surfaces := 0
+	var shadow_surfaces := 0
+	var tris := 0
+	var shadow_tris := 0
+	var verts := 0
+	var non_indexed := 0
+	var enemy_discard_surfaces := 0
+	var enemy_ember_cut_surfaces := 0
+	var mat_types := {}
+	var shaders := {}
+	var lights := {"AreaLight3D": 0, "SpotLight3D": 0, "OmniLight3D": 0, "DirectionalLight3D": 0}
+	var vis_shadow_lights := 0
+	var zero_shadow_lights := 0
+	var decals := 0
+	var gpu_parts := 0
+
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for ch in n.get_children():
+			stack.append(ch)
+		if n is Decal:
+			decals += 1
+		elif n is GPUParticles3D:
+			gpu_parts += 1
+		elif n is Light3D:
+			var lc := n.get_class()
+			if lights.has(lc):
+				lights[lc] += 1
+			if n.visible and n.shadow_enabled:
+				vis_shadow_lights += 1
+				if n.light_energy <= 0.0001:
+					zero_shadow_lights += 1
+		elif n is MeshInstance3D:
+			var mi: MeshInstance3D = n
+			if mi.mesh == null:
+				continue
+			meshes += 1
+			var casts := mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var in_enemy := _has_ancestor_script(mi, "Enemy")
+			var sc := mi.mesh.get_surface_count()
+			surfaces += sc
+			if casts:
+				shadow_surfaces += sc
+			var m_tris := 0
+			var m_verts := 0
+			for si in sc:
+				var arr := mi.mesh.surface_get_arrays(si)
+				var v_arr: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var i_arr = arr[Mesh.ARRAY_INDEX]
+				var vc := v_arr.size()
+				var tc := 0
+				if i_arr != null and i_arr.size() > 0:
+					tc = i_arr.size() / 3
+				else:
+					non_indexed += 1
+					tc = vc / 3
+				m_tris += tc
+				m_verts += vc
+				var mat: Material = mi.get_active_material(si)
+				if mat != null:
+					var mt := mat.get_class()
+					mat_types[mt] = mat_types.get(mt, 0) + 1
+					if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+						var sp: String = (mat as ShaderMaterial).shader.resource_path
+						shaders[sp.get_file()] = true
+						if in_enemy:
+							if sp.ends_with("surface_dissolve.gdshader") or (sp.ends_with("surface_local.gdshader") and _shader_has_gone(sp)):
+								enemy_discard_surfaces += 1
+							elif sp.ends_with("surface_ember.gdshader") or sp.ends_with("surface_cut.gdshader"):
+								enemy_ember_cut_surfaces += 1
+			tris += m_tris
+			verts += m_verts
+			if casts:
+				shadow_tris += m_tris
+
+	var vt := float(verts) / maxf(float(tris), 1.0)
+	var sh_list := shaders.keys()
+	sh_list.sort()
+	print("SCENE %-5s | rooms=%2d | build_ms=%4d | meshes=%4d | surf=%4d (shad=%4d) | tris=%7d (shad=%7d) | verts=%7d (%.2f v/t) | non_idx=%d" % [
+		label, rooms, build_ms, meshes, surfaces, shadow_surfaces, tris, shadow_tris, verts, vt, non_indexed
+	])
+	print("  LIGHTS %-5s | Area=%2d Spot=%2d Omni=%2d Dir=%d | vis_shad=%2d zero_e_shad=%d | decals=%3d gpupart=%2d" % [
+		label, lights.AreaLight3D, lights.SpotLight3D, lights.OmniLight3D, lights.DirectionalLight3D, vis_shadow_lights, zero_shadow_lights, decals, gpu_parts
+	])
+	print("  MATS   %-5s | %s | enemy_local_dissolve=%d (ember/cut=%d) | shaders(%d): %s" % [
+		label, str(mat_types), enemy_discard_surfaces, enemy_ember_cut_surfaces, sh_list.size(), ", ".join(sh_list)
+	])
+	return {
+		"meshes": meshes, "surfaces": surfaces, "shadow_surfaces": shadow_surfaces,
+		"tris": tris, "shadow_tris": shadow_tris, "verts": verts, "non_indexed": non_indexed,
+		"lights": lights, "vis_shadow_lights": vis_shadow_lights, "zero_shadow_lights": zero_shadow_lights,
+		"enemy_discard_surfaces": enemy_discard_surfaces, "shaders": sh_list, "build_ms": build_ms,
+	}
+
+
+var _gone_cache := {}
+
+func _shader_has_gone(path: String) -> bool:
+	if not _gone_cache.has(path):
+		var src := FileAccess.get_file_as_string(path)
+		_gone_cache[path] = src.contains("#define GONE")
+	return _gone_cache[path]
+
+
+func _has_ancestor_script(n: Node, class_name_: String) -> bool:
+	var cur: Node = n.get_parent()
+	while cur != null:
+		if class_name_ == "Enemy" and cur is Enemy:
+			return true
+		var s: Script = cur.get_script() as Script
+		if s and s.get_global_name() == class_name_:
+			return true
+		cur = cur.get_parent()
+	return false

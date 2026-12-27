@@ -135,8 +135,25 @@ func raise_up(progress: Callable) -> void:
 	for r in b.order:
 		for l: Lamp in lamps.get(r.id, []):
 			l.set_energy(l.level if l.mode != Lamp.OFF else 0.0)
+	_merge_static_props()
 	apply_quality()
 	_cull(true)
+
+
+## Batch static non-breakable props per room, and merge multi-mesh surfaces inside
+## individual static/breakable prop models, preserving indexed geometry and collision bodies.
+func _merge_static_props() -> void:
+	for r in b.order:
+		var room_batch: Array = []
+		for n: Node3D in _props.get(r.id, []):
+			if not is_instance_valid(n) or not n.visible:
+				continue
+			if n.get_meta("merge_static", false):
+				room_batch.append(n)
+			elif not n.get_meta("live", false) and not n.get_meta("cond", false):
+				MeshMerge.merge_nodes(n, [n], "prop_m")
+		if room_batch.size() >= 1:
+			MeshMerge.merge_nodes(r.node, room_batch, "room_props")
 
 
 func _notification(what: int) -> void:
@@ -215,6 +232,8 @@ func _bake() -> void:
 		if not has_meta("nav"):
 			set_meta("nav", [])
 		get_meta("nav").append(nm)
+		if Game.is_web() and not big:
+			await get_tree().process_frame
 	while left[0] > 0:
 		await get_tree().process_frame
 	if has_meta("nav") and key != "test":
@@ -463,13 +482,19 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 		n.scale = Vector3.ONE * opt.scale
 	r.node.add_child(n)
 	n.set_meta("prop", name)
-	fit(n, (1 << 16) if opt.get("live", false) else r.layer, opt.get("live", false), opt.get("noshadow", false))
+	var live: bool = opt.get("live", false)
+	var cond: bool = opt.has("when") or opt.has("until")
+	n.set_meta("live", live)
+	n.set_meta("cond", cond)
+	fit(n, (1 << 16) if live else r.layer, live, opt.get("noshadow", false))
 	if not _props.has(room):
 		_props[room] = []
 	_props[room].append(n)
 	var solid: Variant = opt.get("solid", "box")
 	var none: bool = solid is String and solid == ""
 	var frail: bool = Breakable.can(name) and not opt.get("steady", false)
+	if not frail and not live and not cond:
+		n.set_meta("merge_static", true)
 	if none and not frail:
 		_when(n, opt)
 		return n

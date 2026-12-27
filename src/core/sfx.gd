@@ -121,11 +121,31 @@ func _open(name: String, i: int) -> AudioStream:
 	return set[i]
 
 
+var _fetched := false
+
+
 ## Read every effect in from disk now, not in the middle of the first fight. Voices are left until they speak.
 func fetch() -> void:
+	if _fetched:
+		return
 	for name: String in _bank:
 		for i in _bank[name].size():
 			_open(name, i)
+	_fetched = true
+
+
+## Time-sliced audio preload so single-threaded Web builds never stall on startup.
+func fetch_async(budget_ms := 6.0) -> void:
+	if _fetched:
+		return
+	var t0 := Time.get_ticks_msec()
+	for name: String in _bank:
+		for i in _bank[name].size():
+			_open(name, i)
+			if Time.get_ticks_msec() - t0 >= budget_ms:
+				await get_tree().process_frame
+				t0 = Time.get_ticks_msec()
+	_fetched = true
 
 
 func _trim(name: String) -> float:

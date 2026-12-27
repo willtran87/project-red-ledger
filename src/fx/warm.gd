@@ -2,9 +2,10 @@ class_name Warm
 ## Draws one of everything behind the loading screen. The first time a graphics chip meets a new
 ## effect it stops to work out how to draw it, for up to a second. Better here than in a fight.
 
-static func run(level: Level, frames := 6) -> void:
+static func run(level: Level, frames := 6, step := Callable()) -> void:
 	if Game.is_web():
-		frames = mini(frames, 2)
+		await _run_web(level, step)
+		return
 	var p: Player = level.player
 	var tree := level.get_tree()
 	var bus := AudioServer.get_bus_index("Effects")
@@ -95,10 +96,70 @@ static func run(level: Level, frames := 6) -> void:
 	await tree.process_frame
 
 
+static var _web_warmed := false
+
+
+## WebGL 2 shader warm-up: deduplicated by core immediate-combat shader permutation,
+## 1 target per frame so the browser stays responsive and skips heavy chapter-only compiles.
+static func _run_web(level: Level, step: Callable) -> void:
+	if _web_warmed:
+		if step.is_valid():
+			step.call(1.0)
+		return
+	var p: Player = level.player
+	var tree := level.get_tree()
+	var bus := AudioServer.get_bus_index("Effects")
+	AudioServer.set_bus_mute(bus, true)
+	var root := Node3D.new()
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	level.add_child(root)
+	var from := p.cam.global_transform
+	var put := func(x: float, y: float, d: float) -> Vector3: return from.origin - from.basis.z * d + from.basis.x * x + from.basis.y * y
+	var fx: Node3D = Fx._root
+	var was := fx.process_mode
+	fx.process_mode = Node.PROCESS_MODE_ALWAYS
+	Fx.keep_textures()
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = Vector3.ONE * 0.15
+	var add_sample := func(mesh: Mesh, mat: Material, pos: Vector3, layer_bit: int, inst_params := {}) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.layers = layer_bit
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for pk: String in inst_params:
+			mi.set_instance_shader_parameter(pk, inst_params[pk])
+		root.add_child(mi)
+		mi.global_position = pos
+	var tasks: Array[Callable] = [
+		func() -> void: add_sample.call(box_mesh, Mats.get_mat("drywall", ""), put.call(-0.6, 0.2, 3.0), 1 << 16),
+		func() -> void: add_sample.call(box_mesh, Mats.get_mat("steel_dark", "local"), put.call(0.0, 0.2, 3.0), 1 << 16, {"glow": Vector4(1, 0.8, 0.2, 1), "hit_flash": 0.4}),
+		func() -> void: add_sample.call(box_mesh, Mats.get_mat("gunmetal", "view"), put.call(0.6, 0.2, 3.0), 1 << 17),
+		func() -> void: Fx.burst("spark", put.call(-0.6, 0.5, 3.0), Vector3.UP, 0.5),
+		func() -> void: Fx.burst("dust", put.call(0.0, 0.5, 3.0), Vector3.UP, 0.5),
+		func() -> void: Fx.burst("paper", put.call(0.6, 0.5, 3.0), Vector3.UP, 0.5),
+		func() -> void: Fx.tracer(put.call(-0.6, 0.0, 3.0), put.call(0.6, 0.0, 3.0), Color.WHITE, 0.05, 1.0),
+	]
+	var total := tasks.size()
+	for i in total:
+		tasks[i].call()
+		await tree.process_frame
+		if step.is_valid():
+			step.call(float(i + 1) / float(total))
+	_web_warmed = true
+	root.queue_free()
+	Fx.wipe()
+	fx.process_mode = was
+	AudioServer.set_bus_mute(bus, false)
+	await tree.process_frame
+
+
 ## Looks into every room, so nothing in the chapter is being drawn for the first time once you are
 ## walking, and finds out how hard the heaviest one is. Returns milliseconds on the graphics chip.
 static func survey(level: Level, step: Callable) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or Game.is_web():
+		if step.is_valid():
+			step.call(1.0)
 		return
 	var tree := level.get_tree()
 	var vp := level.get_viewport().get_viewport_rid()

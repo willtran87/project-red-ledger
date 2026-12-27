@@ -82,13 +82,19 @@ func apply(dt: float) -> void:
 
 
 func param(name: String, v: Variant) -> void:
+	var is_dissolve := name == "dissolve"
+	var active := float(v) > 0.0 if is_dissolve else false
 	for m in meshes:
 		if is_instance_valid(m):
+			if is_dissolve:
+				Mats.set_dissolve(m, active)
 			m.set_instance_shader_parameter(name, v)
 
 
 func part_param(n: String, name: String, v: Variant) -> void:
 	if parts.has(n) and parts[n] is MeshInstance3D:
+		if name == "dissolve":
+			Mats.set_dissolve(parts[n], float(v) > 0.0)
 		parts[n].set_instance_shader_parameter(name, v)
 
 

@@ -19,11 +19,13 @@ func _ready() -> void:
 	b.window("floor", "out", Vector2(1.6, -5), 11.0, 2.0, 0.75, {"bars": 7, "glass": "glass"})
 	add_child(Look.environment({"sky": Color("0b111b"), "ambient": Color("8fa4c0"), "ambient_energy": 0.16, "exposure": 1.35, "fog": 0.012, "gi": true}))
 	b.build()
-	_put("props/desk", 1.7, -2.6, 180)
-	_put("props/office_chair", 1.2, -1.5, 155)
-	_put("props/desk_clutter_b", 1.7, -2.6, 180, 0.75)
-	_put("props/desk_lamp", 2.25, -2.85, 200, 0.75)
+	var static_props: Array = []
+	static_props.append(_put("props/desk", 1.7, -2.6, 180))
+	static_props.append(_put("props/office_chair", 1.2, -1.5, 155))
+	static_props.append(_put("props/desk_clutter_b", 1.7, -2.6, 180, 0.75))
+	static_props.append(_put("props/desk_lamp", 2.25, -2.85, 200, 0.75))
 	_phone = _put("props/desk_phone", 1.05, -2.5, 170, 0.75)
+	static_props.append(_phone)
 	var st := Mats.model("weapons/claim_stamp", "local")
 	for n: String in ["hand_r", "plate_approved"]:
 		var h := st.find_child(n, true, false) as Node3D
@@ -32,13 +34,15 @@ func _ready() -> void:
 	add_child(st)
 	st.position = Vector3(1.62, 0.9, -2.28)
 	st.rotation = Vector3(0, 0.5, 0)
-	_put("props/filing_cabinet", 4.2, -4.4, 0)
-	_put("props/filing_cabinet", 4.75, -4.4, 0)
-	_put("props/potted_plant", 5.8, -4.2, 0)
-	_put("props/paper_pile_b", 3.4, -2.2, 30)
-	_put("props/cubicle_desk", 6.0, -1.0, -90)
-	_put("props/trash_bin", 0.5, -2.7, 0)
-	_put("props/water_cooler", -1.8, -4.5, 0)
+	static_props.append(st)
+	static_props.append(_put("props/filing_cabinet", 4.2, -4.4, 0))
+	static_props.append(_put("props/filing_cabinet", 4.75, -4.4, 0))
+	static_props.append(_put("props/potted_plant", 5.8, -4.2, 0))
+	static_props.append(_put("props/paper_pile_b", 3.4, -2.2, 30))
+	static_props.append(_put("props/cubicle_desk", 6.0, -1.0, -90))
+	static_props.append(_put("props/trash_bin", 0.5, -2.7, 0))
+	static_props.append(_put("props/water_cooler", -1.8, -4.5, 0))
+	MeshMerge.merge_nodes(self, static_props, "title_props")
 	_lamp = SpotLight3D.new()
 	_lamp.light_color = Color("ffcf8e")
 	_lamp.light_energy = 9.0
@@ -65,6 +69,7 @@ func _ready() -> void:
 	_flash.omni_range = 30.0
 	_flash.shadow_enabled = true
 	_flash.light_energy = 0.0
+	_flash.visible = false
 	_flash.position = Vector3(3, 5, -8)
 	add_child(_flash)
 	_city()
@@ -74,12 +79,13 @@ func _ready() -> void:
 	_cam.far = 400.0
 	add_child(_cam)
 	_cam.current = true
-	var at := CameraAttributesPractical.new()
-	at.dof_blur_far_enabled = true
-	at.dof_blur_far_distance = 7.0
-	at.dof_blur_far_transition = 8.0
-	at.dof_blur_amount = 0.05
-	_cam.attributes = at
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		var at := CameraAttributesPractical.new()
+		at.dof_blur_far_enabled = true
+		at.dof_blur_far_distance = 7.0
+		at.dof_blur_far_transition = 8.0
+		at.dof_blur_amount = 0.05
+		_cam.attributes = at
 	Sfx.ambience("office_night", -8.0)
 	_move()
 
@@ -148,8 +154,10 @@ func _process(dt: float) -> void:
 	_next -= dt
 	if _next < 0.0:
 		var k := -_next
+		_flash.visible = true
 		_flash.light_energy = 14.0 * (exp(-k * 14.0) + 0.7 * exp(-pow((k - 0.2) * 14.0, 2.0)))
 		if k > 1.0:
 			_flash.light_energy = 0.0
+			_flash.visible = false
 			_next = randf_range(9.0, 20.0)
 			Sfx.play("thunder", -14.0, 0.9, 0.1)

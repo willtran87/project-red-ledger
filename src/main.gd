@@ -83,7 +83,7 @@ func play(ch: int) -> void:
 	level.lost.connect(_lost)
 	await level.raise_up(func(k: float) -> void:
 		if is_instance_valid(bar):
-			bar.size.x = 420.0 * 0.75 * k
+			bar.size.x = 420.0 * 0.60 * k
 		await get_tree().process_frame)
 	hud.bind(level)
 	Sfx.music(level.music_id)
@@ -92,9 +92,12 @@ func play(ch: int) -> void:
 	level.process_mode = Node.PROCESS_MODE_DISABLED
 	await Warm.survey(level, func(k: float) -> void:
 		if is_instance_valid(bar):
-			bar.size.x = 420.0 * (0.75 + 0.25 * k))
-	await Warm.run(level)      # last, because it has to be done with the settings that will be used
-	for i in 24:
+			bar.size.x = 420.0 * (0.60 + 0.15 * k))
+	await Warm.run(level, 6, func(k: float) -> void:
+		if is_instance_valid(bar):
+			bar.size.x = 420.0 * (0.75 + 0.25 * k))      # last, because it has to be done with the settings that will be used
+	var settle := 2 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 24
+	for i in settle:
 		await get_tree().process_frame
 	Game.gpu_ms = 0.0
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
