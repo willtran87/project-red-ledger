@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
@@ -17,12 +15,17 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GODOT_VERSION: "4.8-stable"
       GODOT_TEMPLATE_DIR: "4.8.stable"
+      GODOT_LINUX_SHA512: "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b"
+      GODOT_TEMPLATES_SHA512: "1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Cache Godot 4.8 binary and Web export templates
         id: cache-godot
@@ -31,34 +34,47 @@ jobs:
           path: |
             ~/.cache/godot-4.8-web
             ~/.local/share/godot/export_templates/4.8.stable
-          key: godot-${{ env.GODOT_VERSION }}-linux-web-v2
+          key: godot-${{ env.GODOT_VERSION }}-linux-web-v3
 
-      - name: Download Godot 4.8 and Web export templates
+      - name: Download and verify Godot 4.8 and Web export templates
         if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           GODOT_CACHE="$HOME/.cache/godot-4.8-web"
           TPL_DIR="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
-          mkdir -p "$GODOT_CACHE" "$TPL_DIR"
+          DL_DIR="$RUNNER_TEMP/godot"
+          BASE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          BIN_ZIP="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          TPL_TPZ="Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p "$GODOT_CACHE" "$TPL_DIR" "$DL_DIR"
 
-          echo "Downloading Godot ${GODOT_VERSION} Linux binary..."
-          curl -fsSL -o /tmp/godot_linux.zip \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          unzip -oq /tmp/godot_linux.zip -d "$GODOT_CACHE"
+          echo "Downloading Godot ${GODOT_VERSION} Linux binary, export templates, and SHA512-SUMS.txt..."
+          for f in "$BIN_ZIP" "$TPL_TPZ" "SHA512-SUMS.txt"; do
+            curl -fsSL --retry 3 -o "$DL_DIR/$f" "${BASE_URL}/${f}"
+          done
+
+          echo "Verifying SHA-512 checksums before extracting..."
+          (
+            cd "$DL_DIR"
+            tr -d '\r' < SHA512-SUMS.txt | awk -v a="$BIN_ZIP" -v b="$TPL_TPZ" '$2 == a || $2 == b' > expected.sha512
+            test "$(wc -l < expected.sha512)" -eq 2
+            sha512sum --check expected.sha512
+            printf '%s  %s\n%s  %s\n' \
+              "${GODOT_LINUX_SHA512}" "${BIN_ZIP}" \
+              "${GODOT_TEMPLATES_SHA512}" "${TPL_TPZ}" | sha512sum --check -
+          )
+
+          unzip -oq "$DL_DIR/$BIN_ZIP" -d "$GODOT_CACHE"
           chmod +x "$GODOT_CACHE/Godot_v${GODOT_VERSION}_linux.x86_64"
-          rm -f /tmp/godot_linux.zip
 
-          echo "Downloading Godot ${GODOT_VERSION} export templates..."
-          curl -fsSL -o /tmp/godot_templates.tpz \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -oqj /tmp/godot_templates.tpz \
+          unzip -oqj "$DL_DIR/$TPL_TPZ" \
             "templates/web_release.zip" \
             "templates/web_debug.zip" \
             "templates/web_nothreads_release.zip" \
             "templates/web_nothreads_debug.zip" \
             "templates/version.txt" \
             -d "$TPL_DIR"
-          rm -f /tmp/godot_templates.tpz
+          rm -rf "$DL_DIR"
           ls -lh "$GODOT_CACHE" "$TPL_DIR"
 
       - name: Build WebGL 2 export
@@ -82,6 +98,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
