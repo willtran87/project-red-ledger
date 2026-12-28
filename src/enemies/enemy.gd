@@ -8,6 +8,7 @@ signal gone(who: Enemy)
 
 var kind := "mail"
 var id := ""
+var spawn_order := 0
 var group := ""
 var need := ""  ## deaf until this has happened
 var state := SLEEP
@@ -41,6 +42,7 @@ var last_seen := Vector3.ZERO
 var _room := ""
 var _posed := false
 var _missed := false
+var _idle_pose_dt := 0.0
 var phase := randf() * TAU  ## walk cycle
 var pace := 1.0
 var stride := 1.0
@@ -61,6 +63,7 @@ var _stuck := 0.0
 var _glow := -1.0
 var _hidden := false
 var _spawn_t := 0.0
+var _archive_floor_snap := false
 
 
 func stats() -> Dictionary:
@@ -76,6 +79,11 @@ func _init() -> void:
 		set(k, stats()[k])
 
 
+func prepare_rig() -> void:
+	rig = Rig.new(Mats.model(model_path(), "local"))
+	add_child(rig)
+
+
 func _ready() -> void:
 	top_hp = hp
 	pace = Game.rules().pace
@@ -83,6 +91,7 @@ func _ready() -> void:
 	collision_mask = Combat.WORLD | Combat.PLAYER | Combat.FENCE
 	floor_max_angle = deg_to_rad(52)
 	floor_snap_length = 0.4
+	_archive_floor_snap = flying <= 0.0 and Game.chapter == 2 and Game.is_web()
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING if flying > 0.0 else CharacterBody3D.MOTION_MODE_GROUNDED
 	var cs := CollisionShape3D.new()
 	var sh := CapsuleShape3D.new()
@@ -91,8 +100,8 @@ func _ready() -> void:
 	cs.shape = sh
 	cs.position.y = 0.0 if flying > 0.0 and kind == "drone" else height * 0.5
 	add_child(cs)
-	rig = Rig.new(Mats.model(model_path(), "local"))
-	add_child(rig)
+	if rig == null:
+		prepare_rig()
 	rig.rotation.y = facing
 	if Sfx.has(kind + "_idle_loop"):
 		_idle = Sfx.loop(kind + "_idle_loop", self, -14.0, 0.8, randf_range(0.93, 1.07))
@@ -375,7 +384,7 @@ func circle(near: float, far: float, k := 1.0) -> void:
 func _go(dt: float) -> void:
 	var v := move
 	var here := global_position
-	for o: Enemy in Game.level.enemies:
+	for o: Enemy in Game.level.nearby_enemies(here):
 		if o != self and o.state != DEAD:
 			var d := here - o.global_position
 			var gap := radius + o.radius + 0.15
@@ -388,8 +397,9 @@ func _go(dt: float) -> void:
 	shove = shove.lerp(Vector3.ZERO, minf(1.0, dt * 7.0))
 	if act != "leap":
 		var gain := 26.0 if flying <= 0.0 else 9.0
-		velocity.x = move_toward(velocity.x, v.x + shove.x, gain * dt * maxf(1.0, shove.length()))
-		velocity.z = move_toward(velocity.z, v.z + shove.z, gain * dt * maxf(1.0, shove.length()))
+		var step := gain * dt * maxf(1.0, shove.length())
+		velocity.x = move_toward(velocity.x, v.x + shove.x, step)
+		velocity.z = move_toward(velocity.z, v.z + shove.z, step)
 	if flying > 0.0:
 		var h := Combat.ray(self, global_position + Vector3.UP * 0.2, global_position + Vector3.DOWN * 12.0)
 		var floor_y: float = h.position.y if not h.is_empty() else global_position.y - flying
@@ -404,13 +414,20 @@ func _go(dt: float) -> void:
 	elif not is_on_floor():
 		velocity.y -= 22.0 * dt
 	elif act != "leap":
-		velocity.y = maxf(velocity.y, 0.0) - 0.5
+		# On level ground pushing down makes Web GodotPhysics resolve the
+		# floor repeatedly during a single slide. Let floor snap hold contact.
+		if _archive_floor_snap and state != SLEEP and velocity.y <= 0.0 and get_floor_normal().y > 0.99999:
+			velocity.y = 0.0
+		else:
+			velocity.y = maxf(velocity.y, 0.0) - 0.5
 	if state == SLEEP and is_on_floor() and velocity.length() < 0.6:
 		pass
 	else:
 		var was := global_position
 		move_and_slide()
-		if move.length() > 1.0 and was.distance_to(global_position) < move.length() * dt * 0.25:
+		Game.level.crowd_moved(self, was, global_position)
+		var speed_wanted := move.length()
+		if speed_wanted > 1.0 and was.distance_to(global_position) < speed_wanted * dt * 0.25:
 			_stuck += dt
 		else:
 			_stuck = maxf(_stuck - dt * 0.5, 0.0)
@@ -438,12 +455,22 @@ func _go(dt: float) -> void:
 func _dress(dt: float) -> void:
 	if state == SLEEP:
 		var cam := get_viewport().get_camera_3d()
-		if cam != null and cam.global_position.distance_to(global_position) > 60.0:
+		var dist_sq := cam.global_position.distance_squared_to(global_position) if cam else 0.0
+		if dist_sq > 3600.0:
 			return
 		# Asleep in a room that is not being drawn: nobody can see the swaying. Once is enough, to be standing right.
 		if _posed and _unseen():
 			_missed = true
 			return
+		# Stagger distant idle skeleton updates on WebGL. Movement, perception
+		# and combat still run on every physics tick.
+		if Game.is_web() and _posed and not _missed and dist_sq > 144.0 and flying == 0.0 and flash == 0.0 and recoil == 0.0:
+			_idle_pose_dt += dt
+			var interval := 6 if dist_sq > 625.0 else 3
+			if (Engine.get_physics_frames() + get_instance_id()) % interval != 0:
+				return
+			dt = _idle_pose_dt
+	_idle_pose_dt = 0.0
 	_posed = true
 	rig.rotation.y = facing
 	pose(dt)

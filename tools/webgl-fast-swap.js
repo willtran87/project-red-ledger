@@ -9,6 +9,176 @@
   var perfActive = false;
   var useDesync = false;
   var usePdb = false;
+  var gameGL = null;
+  var uniformSlots;
+
+  // Godot resolves many of these locations before a chapter loads. Two
+  // handles for the same uniform in one program must share a slot. Keep
+  // array uniforms and user shader parameters on the ordinary WebGL path.
+  function trackUniformLocations(gl) {
+    var scalar = /^(model_flags|instance_offset|positional_shadow_index|decal_count|decals[01]|batch_flags|specular_shininess_in|(omni|spot|directional)_light_(count|index))$/;
+    var programs = new WeakMap();
+    var slots = new WeakMap();
+    var lookup = gl.getUniformLocation;
+    var link = gl.linkProgram;
+    gl.linkProgram = function (program) {
+      programs.delete(program);
+      return link.call(gl, program);
+    };
+    gl.getUniformLocation = function (program, name) {
+      var loc = lookup.call(gl, program, name);
+      var width = name === "uv_scale" ? 4 :
+        name === "compressed_aabb_position" || name === "compressed_aabb_size" ? 3 : 0;
+      if (loc && (width || scalar.test(name))) {
+        var fields = programs.get(program);
+        if (!fields) {
+          fields = Object.create(null);
+          programs.set(program, fields);
+        }
+        slots.set(loc, fields[name] || (fields[name] = { width: width }));
+      }
+      return loc;
+    };
+    return slots;
+  }
+
+  // Emscripten reuses the same WASM heap for successive draws. Compare
+  // components at the supplied offset, never the identity of the array.
+  function trackMeshVector(gl, slots, width) {
+    var key = "uniform" + width + "f";
+    var direct = gl[key];
+    var upload = gl[key + "v"];
+    var session = {};
+    gl[key] = function (location) {
+      var slot = slots.get(location);
+      if (slot) slot.session = null;
+      return direct.apply(gl, arguments);
+    };
+    gl[key + "v"] = function (location, data, offset, count) {
+      var slot = slots.get(location);
+      if (!slot || slot.width !== width || count !== width ||
+          !(data instanceof Float32Array) || !Number.isInteger(offset) ||
+          offset < 0 || offset + width > data.length) {
+        if (slot) slot.session = null;
+        return upload.apply(gl, arguments);
+      }
+      var x = data[offset], y = data[offset + 1], z = data[offset + 2];
+      var w = width === 4 ? data[offset + 3] : 0;
+      if (slot.session === session && Object.is(slot.x, x) && Object.is(slot.y, y) &&
+          Object.is(slot.z, z) && Object.is(slot.w, w)) return;
+      upload.call(gl, location, data, offset, count);
+      slot.session = session;
+      slot.x = x;
+      slot.y = y;
+      slot.z = z;
+      slot.w = w;
+    };
+    return function () {
+      gl[key] = direct;
+      gl[key + "v"] = upload;
+    };
+  }
+
+  // Godot 4.8 scales the 3D colour into the root viewport, then copies
+  // depth there too. Chapter III only draws depth-independent canvas items
+  // on top. Keep the earlier same-size scene depth copy for soft particles.
+  function skipArchiveDepthUpscale(gl) {
+    var bind = gl.bindFramebuffer;
+    var drop = gl.deleteFramebuffer;
+    var blit = gl.blitFramebuffer;
+    var read = null, draw = null;
+    gl.bindFramebuffer = function (target, buffer) {
+      bind.call(gl, target, buffer);
+      if (target === gl.FRAMEBUFFER || target === gl.READ_FRAMEBUFFER) read = buffer;
+      if (target === gl.FRAMEBUFFER || target === gl.DRAW_FRAMEBUFFER) draw = buffer;
+    };
+    gl.deleteFramebuffer = function (buffer) {
+      drop.call(gl, buffer);
+      if (buffer === read) read = null;
+      if (buffer === draw) draw = null;
+    };
+    gl.blitFramebuffer = function (x, y, w, h, dx, dy, dw, dh, mask, filter) {
+      if (mask === gl.DEPTH_BUFFER_BIT && filter === gl.NEAREST &&
+          read && draw && read !== draw && x === 0 && y === 0 && dx === 0 && dy === 0 &&
+          w > 0 && h > 0 && w < dw && h < dh &&
+          dw === gl.drawingBufferWidth && dh === gl.drawingBufferHeight &&
+          Math.abs(w * dh - h * dw) <= Math.max(dw, dh)) return;
+      return blit.apply(gl, arguments);
+    };
+    return function () {
+      gl.bindFramebuffer = bind;
+      gl.deleteFramebuffer = drop;
+      gl.blitFramebuffer = blit;
+    };
+  }
+
+  // The archive's WebGL renderer rebinds the same ink, noise, pose and
+  // shadow textures for successive materials. Cache only the 2D binding
+  // of each texture unit. Cube and array bindings are independent.
+  var stopTracking = null;
+  window.__rlArchiveBindings = function (enabled) {
+    if (stopTracking) stopTracking();
+    var gl = gameGL;
+    if (!enabled || !gl || gl.isContextLost()) return;
+    var activate = gl.activeTexture;
+    var bind = gl.bindTexture;
+    var drop = gl.deleteTexture;
+    var scalar = gl.uniform1ui;
+    var vector = gl.uniform1uiv;
+    var slots = uniformSlots;
+    var values = new WeakMap();
+    var restoreBounds = trackMeshVector(gl, slots, 3);
+    var restoreUV = trackMeshVector(gl, slots, 4);
+    var restoreDepth = skipArchiveDepthUpscale(gl);
+    gl.uniform1ui = function (location, value) {
+      var slot = slots.get(location);
+      if (slot && values.get(slot) === value) return;
+      scalar.call(gl, location, value);
+      if (slot) values.set(slot, value);
+    };
+    gl.uniform1uiv = function (location) {
+      values.delete(slots.get(location));
+      return vector.apply(gl, arguments);
+    };
+    var units = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+    var textures = new Array(units);
+    var unit = -1; // Wait for Godot to select a unit explicitly.
+    gl.activeTexture = function (value) {
+      if (unit !== -1 && value === gl.TEXTURE0 + unit) return;
+      activate.call(gl, value);
+      var i = value - gl.TEXTURE0;
+      unit = i >= 0 && i < units ? i : -1;
+    };
+    gl.bindTexture = function (target, texture) {
+      if (target === gl.TEXTURE_2D && unit !== -1) {
+        if (textures[unit] === texture && texture) return;
+        bind.call(gl, target, texture);
+        textures[unit] = texture;
+      } else {
+        bind.call(gl, target, texture);
+        if (target === gl.TEXTURE_2D) textures.fill(undefined);
+      }
+    };
+    gl.deleteTexture = function (texture) {
+      drop.call(gl, texture);
+      for (var i = 0; i < units; ++i) {
+        if (textures[i] === texture) textures[i] = undefined;
+      }
+    };
+    stopTracking = function () {
+      restoreBounds();
+      restoreUV();
+      restoreDepth();
+      gl.uniform1ui = scalar;
+      gl.uniform1uiv = vector;
+      gl.activeTexture = activate;
+      gl.bindTexture = bind;
+      gl.deleteTexture = drop;
+      gl.canvas.removeEventListener("webglcontextlost", stopTracking);
+      stopTracking = null;
+    };
+    gl.canvas.addEventListener("webglcontextlost", stopTracking);
+  };
   try {
     var qs = new URLSearchParams(window.location.search);
     perfActive = qs.get("perf") === "1";
@@ -49,6 +219,9 @@
         preserveDrawingBuffer: usePdb,
         powerPreference: "high-performance",
       };
+      // The WebGL 2 export renders 3D into Godot's own depth-equipped
+      // framebuffers. Only the finished colour image goes to the canvas.
+      if (type === "webgl2" && this.id === "canvas") overrides.depth = false;
       if (useDesync) {
         overrides.desynchronized = true;
       }
@@ -56,6 +229,21 @@
     }
     var ctx = origGetContext.call(this, type, attrs);
     if (ctx && (type === "webgl2" || type === "webgl")) {
+      // Godot checks the scissor flag before presenting each frame. Chromium's
+      // general getParameter path can wait for the GPU. Ask for the same live
+      // boolean directly, only on the game's own WebGL 2 context.
+      if (type === "webgl2" && this.id === "canvas" && gameGL !== ctx) {
+        if (stopTracking) stopTracking();
+        gameGL = ctx;
+        uniformSlots = trackUniformLocations(ctx);
+        var getParameter = ctx.getParameter;
+        ctx.getParameter = function (pname) {
+          if (pname === this.SCISSOR_TEST && !this.isContextLost()) {
+            return this.isEnabled(pname);
+          }
+          return getParameter.call(this, pname);
+        };
+      }
       if (this.id === "canvas" || !mainCanvas) {
         mainCanvas = this;
       }
@@ -82,42 +270,60 @@
   var perfTimer = null;
   var rafs = [];
   var cbs = [];
-  var lastTs = 0;
+  var starts = [];
+  var finishes = [];
+  var lastTs = null;
 
   if (typeof window.requestAnimationFrame === "function") {
     var origRAF = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = function (cb) {
+      // No allocation or timing work on the normal game loop.
+      if (!perfActive) return origRAF(cb);
       return origRAF(function (ts) {
         if (!perfActive) {
           return cb(ts);
         }
-        if (lastTs) {
+        var t0 = performance.now();
+        // Callbacks for the same refresh share a timestamp.
+        if (lastTs !== null && ts > lastTs) {
           rafs.push(ts - lastTs);
           if (rafs.length > 180) rafs.shift();
         }
+        if (lastTs !== ts) {
+          starts.push(Math.max(0, t0 - ts));
+          finishes.push(0);
+          if (starts.length > 180) {
+            starts.shift();
+            finishes.shift();
+          }
+        }
         lastTs = ts;
-        var t0 = performance.now();
         var res = cb(ts);
-        cbs.push(performance.now() - t0);
+        var t1 = performance.now();
+        finishes[finishes.length - 1] = Math.max(0, t1 - ts);
+        cbs.push(t1 - t0);
         if (cbs.length > 180) cbs.shift();
         return res;
       });
     };
   }
 
-  function pct(arr, p) {
-    if (!arr.length) return 0;
-    var s = arr.slice().sort(function (a, b) { return a - b; });
-    return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))] * 10) / 10;
+  function pct(sorted, percent) {
+    if (!sorted.length) return 0;
+    var rank = Math.ceil(sorted.length * percent / 100);
+    return Math.round(sorted[rank - 1] * 10) / 10;
   }
 
   function updatePerfHud() {
     if (!perfActive || !perfEl) return;
-    var p50 = pct(rafs, 0.5);
-    var p95 = pct(rafs, 0.95);
-    var c50 = pct(cbs, 0.5);
-    var c95 = pct(cbs, 0.95);
-    var fps = p50 > 0 ? Math.round((1000 / p50) * 10) / 10 : 0;
+    // A 16.7 ms median can hide a missed refresh every other frame.
+    var elapsed = 0;
+    for (var i = 0; i < rafs.length; i++) elapsed += rafs[i];
+    var fps = elapsed > 0 ? Math.round(10000 * rafs.length / elapsed) / 10 : 0;
+    var frames = rafs.slice().sort(function (a, b) { return a - b; });
+    var callbacks = cbs.slice().sort(function (a, b) { return a - b; });
+    var startTimes = starts.slice().sort(function (a, b) { return a - b; });
+    var finishTimes = finishes.slice().sort(function (a, b) { return a - b; });
     var cv = document.getElementById("canvas") || mainCanvas;
     var sz = cv ? (cv.width + "x" + cv.height) : "?";
     var winSz = window.innerWidth + "x" + window.innerHeight;
@@ -125,7 +331,12 @@
     var coi = window.crossOriginIsolated ? 1 : 0;
     var r = window.__rlRenderer || rendererName || "unknown";
     perfEl.textContent =
-      fps + " FPS | rAF p50=" + p50 + " p95=" + p95 + " ms | cb p50=" + c50 + " p95=" + c95 + " ms\n" +
+      fps + " FPS | rAF p50=" + pct(frames, 50) + " p95=" + pct(frames, 95) +
+      " p99=" + pct(frames, 99) + " max=" + pct(frames, 100) +
+      " ms | cb p50=" + pct(callbacks, 50) + " p95=" + pct(callbacks, 95) + " ms\n" +
+      "From rAF timestamp | start p95=" + pct(startTimes, 95) + " ms | finish p95=" +
+      pct(finishTimes, 95) + " ms | gaps >25 ms=" + frames.filter(function (v) { return v > 25; }).length +
+      "/" + frames.length + "\n" +
       "canvas=" + sz + " win=" + winSz + " DPR=" + dpr + " COI=" + coi + " | " + r;
   }
 
@@ -134,7 +345,9 @@
     if (perfActive) {
       rafs.length = 0;
       cbs.length = 0;
-      lastTs = 0;
+      starts.length = 0;
+      finishes.length = 0;
+      lastTs = null;
       var mount = function () {
         if (!perfActive || !document.body) return;
         if (!perfEl) {

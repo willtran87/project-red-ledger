@@ -141,7 +141,8 @@ func build() -> void:
 	for q: Dictionary in pillars:
 		_pillar(q)
 	for r in order:
-		r.geo.build(r.node, r.layer)
+		var shell := r.geo.build(r.node, r.layer)
+		MeshMerge.batch_archive_shadows(shell)
 		r.props.build(r.node, r.layer, false)
 		_merge_faces(r)
 		r.geo.build_body(r.node)
@@ -263,7 +264,8 @@ func _cut_holes(r: Room) -> void:
 		if t - d.w * 0.5 < 0.02 or t + d.w * 0.5 > len - 0.02:
 			push_error("door(%s, %s) at %s does not fit its wall" % [d.a, d.b, d.at])
 		var base: float = maxf(rooms[d.a].y, rooms[d.b].y)
-		best.holes.append({"x0": t - d.w * 0.5, "x1": t + d.w * 0.5, "y0": base + d.sill - r.y, "y1": base + d.sill + d.h - r.y, "door": d})
+		# The door already points to this edge. A reference back would retain both rooms.
+		best.holes.append({"x0": t - d.w * 0.5, "x1": t + d.w * 0.5, "y0": base + d.sill - r.y, "y1": base + d.sill + d.h - r.y, "window": d.opt.get("window", false)})
 		d["side_" + ("a" if d.a == r.id else "b")] = best
 		d["base"] = base + d.sill
 

@@ -2,6 +2,8 @@ extends Node
 ## Everything that can be broken: finds it, breaks it, walks round what is left, saves it and loads it again.
 ## godot --headless --path . res://test/breaks.tscn -- ch=0 [list]
 
+const FrameBudget := preload("res://test/frame_budget.gd")
+
 var o := {}
 var main: Node
 var bad := 0
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_same("an older save has everything whole", main.level.breakables.all(func(k: Breakable) -> bool: return k.stage == 0))
 	main._drop_level()
 	Mats.forget()
+	await FrameBudget.finish_audio(get_tree())
 	print("BREAKS ch%d %s" % [ch, "ok" if bad == 0 else "%d wrong" % bad])
 	get_tree().quit(1 if bad else 0)
 

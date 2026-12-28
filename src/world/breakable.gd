@@ -113,6 +113,7 @@ var on_break := Callable()  ## for things that are more than a model: called wit
 var _model: Node3D
 var shape: CollisionShape3D
 var _foot: CollisionShape3D
+var _counter_shell: Level.MovementShell
 
 
 static func can(name: String) -> bool:
@@ -202,6 +203,8 @@ func lets_through() -> bool:
 func shown(yes: bool) -> void:
 	there = yes
 	collision_layer = _layer()
+	if _counter_shell:
+		_counter_shell.collision_layer = Combat.FENCE if yes else 0
 
 
 func whole_box() -> AABB:
@@ -355,7 +358,37 @@ func _swap(path: String) -> void:
 			for c in get_children():
 				c.queue_free()
 			Game.level.mesh_shapes(self, n)
+			if _counter_shell:
+				# The old shell was queued with the old mesh shapes above.
+				build_counter_shell()
 		resize(Level.bounds(n))
+
+
+## Seven panels on the same arc as reception_counter in art/props_office.py.
+## The desktop is lower behind the lip. The two wrecks lose the centre first,
+## then leave only the low ends. FENCE never participates in combat rays.
+func build_counter_shell() -> void:
+	_counter_shell = Level.MovementShell.new()
+	_counter_shell.collision_layer = Combat.FENCE if there else 0
+	add_child(_counter_shell)
+	var arc := deg_to_rad(38.2 * 2.0 / 7.0)
+	for i in range(-3, 4):
+		var turn := Basis(Vector3.UP, i * arc)
+		var middle := absi(i) <= 1
+		var top := 1.112
+		if stage == 1 and middle:
+			top = 0.62
+		elif stage >= 2:
+			top = 0.10 if middle else 0.44
+		_counter_panel(turn, arc, 2.4, 3.2, minf(top, 0.745))
+		if top > 0.745:
+			_counter_panel(turn, arc, 2.9, 3.34, top)
+
+
+func _counter_panel(turn: Basis, arc: float, inner: float, outer: float, height: float) -> void:
+	var size := Vector3(2.0 * outer * sin(arc * 0.5), height, outer - inner)
+	var pos := Vector3(0.0, height * 0.5, -2.52) + turn.z * ((inner + outer) * 0.5)
+	_counter_shell.panel(size, pos, turn)
 
 
 ## Boxes for a car without its bonnet. Gives the lowest.

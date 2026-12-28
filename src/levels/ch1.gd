@@ -135,7 +135,7 @@ func furnish() -> void:
 	prop("office", "paper_pile_a", 1.6, 5.2, 40, {"solid": ""})
 	_clock("office", "n", 1.2, 2.2)
 	b_tray()
-	paper("office", 0.34, 4.2, 0.86, 90, "notice", {"flag": "notice", "model": "props/claimant_file"})
+	paper("office", 0.34, 4.2, 0.86, 90, "notice", {"flag": "notice", "model": "props/claimant_file"}).hide()
 	troffer("office", 3.6, 3.0, WARM, 2.0)
 	bulb("office", 3.8, 1.3, 1.25, Color("ffcf8a"), 0.8, 3.2)
 
@@ -194,7 +194,8 @@ func furnish() -> void:
 	_clock("brk", "s", 34.6, 2.3)
 	troffer("wash", 33, 5, Color("e6f2ff"), 1.8)
 	b_sinks()
-	sign_("wash", "OUT OF ORDER", Vector3(31, 1.45, 7.8), 180, 0.16, "paint_yellow", Color("111214"))
+	# Flush with the raised service panel, clear of the hazard stripe and the seam.
+	sign_("wash", "OUT OF\nORDER", Vector3(-0.02, 1.72, 0.061), 0, 0.15, "paint_yellow", Color("111214"), doors.panel.leaf(0))
 
 	# Lobby.
 	prop("lobby", "reception_counter", 46.5, -3.4, 0, {"solid": "mesh"})
@@ -380,13 +381,21 @@ func _clock(room: String, side: String, along: float, up: float, scale_ := 1.0) 
 # ------------------------------------------------------------------ what happens
 
 func story() -> void:
+	Sfx.prepare_web_loops(self, ["amb/office_lost", "amb/warehouse", "music/ch1_calm", "music/ch1_fight"])
+	if Game.is_web():
+		# The blackout brings a dozen enemies on screen in the same frame.
+		for c: Array in get_meta("cast"):
+			if c[5] <= Game.rules().many:
+				prepare_foe(c[1])
+		Mats.model("props/desk_phone", "local").free()
 	objective = "Finish up"
 	Sfx.ambience("office_night", -7.0)
 	hum("brk", "electric_loop", 36.2, -8.0, -15.0)
 	music_id = ""
 	on("tube", _tube)
 	on("notice", func(_i: bool) -> void:
-		goal("Go home"))
+		if not done("blackout"):
+			goal("Go home"))
 	on("blackout", _blackout)
 	on("armed", _armed)
 	on("answered", func(_i: bool) -> void:
@@ -396,7 +405,7 @@ func story() -> void:
 		if not i:
 			for q: Array in [["clerk", 33.5, 23.0], ["mail", 35, 28], ["mail", 46.5, 19.5], ["mail", 33, 20]]:
 				summon(q[0], at("mail", q[1], q[2])))
-	if not done("blackout") and Game.resume.is_empty() or Game.resume.get("flags", []).is_empty():
+	if Game.resume.get("flags", []).is_empty():
 		after(1.2, func() -> void: Sfx.say("m_101"))
 		after(6.5, func() -> void: do("tube"))
 	whole("hall", func() -> void: do("tube"))
@@ -483,16 +492,15 @@ func _night() -> void:
 	tw.tween_method(func(k: float) -> void: RenderingServer.global_shader_parameter_set("ink_level", k), 0.0, 0.34, 6.0)
 	for c: Array in get_meta("cast"):
 		foe(c[1], c[2], c[3], 0.0, c[4], {"group": c[0], "many": c[5]})
-	if done("card") or true:
-		return
 
 
 func _red_words() -> void:
 	var list := [["lobby", "DATE OF LOSS: TONIGHT\nPERSONS ON PREMISES: 0", Vector3(37.2, 2.2, 5.6), 90, 0.3], ["hall", "STILL HERE?", Vector3(33.6, 1.75, -1.8), 0, 0.42], ["claims", "11:58 PM. TOTAL.", Vector3(7.2, 2.5, 6.2), 90, 0.36],
 		["office", "ADJUSTER: NOT REQUIRED", Vector3(4.6, 2.3, 5.8), 180, 0.26], ["corr", "THANK YOU FOR YOUR PATIENCE", Vector3(43.2, 1.8, 13.8), 90, 0.24], ["dock", "GOING DOWN", Vector3(1.2, 2.6, 27.6), 90, 0.5]]
+	# One stable zone per message, in the same order as the original room triggers.
+	# This lets a checkpoint restore the writing even if the player left the room.
 	for w: Array in list:
-		zone(w[0], [b.rooms[w[0]].aabb.position.x, b.rooms[w[0]].aabb.position.y, b.rooms[w[0]].aabb.end.x, b.rooms[w[0]].aabb.end.y], func() -> void:
-			ink(w[0], w[1], w[2], w[3], w[4], 0.0, 40.0), {"after": "blackout"})
+		ink(w[0], w[1], w[2], w[3], w[4], 0.0, 40.0, "blackout")
 
 
 func _armed(instant: bool) -> void:

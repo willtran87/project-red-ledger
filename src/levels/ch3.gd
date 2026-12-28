@@ -7,6 +7,16 @@ const GREEN := Color("bfe8c8")
 const UNIT := 3.2  ## one bay of shelving
 
 
+func _enter_tree() -> void:
+	if Game.is_web():
+		JavaScriptBridge.eval("window.__rlArchiveBindings?.(true)")
+		tree_exiting.connect(_restore_bindings, CONNECT_ONE_SHOT)
+
+
+func _restore_bindings() -> void:
+	JavaScriptBridge.eval("window.__rlArchiveBindings?.(false)")
+
+
 func plan() -> void:
 	look = {"fog": 0.014, "fog_color": Color("d8ccb0"), "ambient": Color("b5a98c"), "ambient_energy": 0.3, "exposure": 1.5, "fill_color": Color("cfc4a8"), "fill": 0.17}
 	b.room("lift", [-4, -2, 0, 2], 0, 4.6, "service", {"bare": true})
@@ -69,9 +79,15 @@ func _shelf(id: String, x: float, z: float) -> Mover:
 	var m := mover(id, "stacks", x, z)
 	m.sound = "shelf_move_loop"
 	m.stop_sound = "shelf_stop"
+	var bays := []
 	for i in 2:
 		for s: float in [-1.0, 1.0]:
-			m.model("props/archive_shelf", Vector3((i - 0.5) * UNIT, 0.05, s * 0.38), 0.0 if s > 0 else 180.0, false)
+			bays.append(m.model("props/archive_shelf", Vector3((i - 0.5) * UNIT, 0.05, s * 0.38), 0.0 if s > 0 else 180.0, false))
+	# All four bays move together. Merge in carriage space so they retain
+	# their materials and shadow passes without a new instanced shader.
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var panels := MeshMerge.merge_nodes(m, bays, "shelf_bay")
+		MeshMerge.batch_archive_shadows(panels)
 	m._box(Vector3(6.4, 3.45, 1.5), Vector3(0, 1.72, 0))
 	m.box("paint_yellow", Vector3(6.4, 0.06, 1.54), Vector3(0, 0.03, 0), 0.01, false)
 	var l := OmniLight3D.new()
@@ -104,7 +120,7 @@ func furnish() -> void:
 		wall("desk", "card_catalogue", "n", x + 0.8)
 	for x: float in [2.0, 4.2]:
 		wall("desk", "card_catalogue", "s", x)
-	prop("desk", "reading_table", 6.0, 5.2, 0, {"solid": "mesh"})    # a paper lies on it
+	prop("desk", "reading_table", 6.0, 5.2, 0)
 	prop("desk", "office_chair", 6.4, 6.2, 170, {"solid": ""})
 	prop("desk", "step_cart", 13.4, 6.8, 40)
 	prop("desk", "paper_stalagmite", 14.6, -7.6, 70)
@@ -115,7 +131,7 @@ func furnish() -> void:
 	bulb("desk", 6.0, 5.2, 1.5, GREEN, 1.3, 4.5)
 	bulb("desk", 11.0, -1.0, 2.0, LAMP, 1.0, 5.0)
 	phone("desk", 10.4, 1.3, 1.06, -90, ["i_301", "i_302"], {"flag": "ray", "now": true})
-	paper("desk", 6.0, 5.1, 0.8, 0, "retained")
+	paper("desk", 5.76, 5.35, 0.775, 0, "retained")
 	sign_("desk", "RECORDS RETENTION", Vector3(15.78, 3.6, 0), -90, 0.5, "paint_dark")
 	spot("desk", Vector3(13.9, 4.3, 0), Vector3(15.8, 3.55, 0), LAMP, 5.0, 4.0, 50.0, false)
 

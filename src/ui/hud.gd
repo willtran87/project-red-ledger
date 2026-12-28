@@ -13,6 +13,8 @@ var _hit := 0.0
 var _hit_kill := false
 var _arrows: Array = []
 var _cap := []
+var _cap_width := -1.0
+var _cap_box := Vector2.ZERO
 var _boss: Node3D
 var _boss_name := ""
 var _boss_shown := 1.0
@@ -110,6 +112,7 @@ func fade_out(secs: float) -> void:
 func caption(who: String, words: String, secs: float) -> void:
 	if Game.settings.captions:
 		_cap = [who, words, secs, secs]
+		_cap_width = -1.0
 		_dirty_key = ""
 		queue_redraw()
 
@@ -122,6 +125,21 @@ func tip(id: String, words: String, secs := 6.0) -> void:
 	_tip_t = secs
 	_dirty_key = ""
 	queue_redraw()
+
+
+var _warm_combat_text := false
+
+
+func warm_overlay() -> void:
+	set_process(false)
+	_warm_combat_text = Game.is_web() and Game.chapter == 2
+	queue_redraw()
+	_veil.visible = true
+	await RenderingServer.frame_post_draw
+	_warm_combat_text = false
+	queue_redraw()
+	_veil.visible = false
+	set_process(true)
 
 
 func _process(dt: float) -> void:
@@ -197,16 +215,26 @@ func _process(dt: float) -> void:
 			queue_redraw()
 
 
-func _write(words: String, at: Vector2, size_: int, weight := 500, col := Type.PAPER, align := 0, mono := false, track := 0) -> float:
+func _write(words: String, at: Vector2, size_: int, weight := 500, col := Type.PAPER, align := 0, mono := false, track := 0) -> void:
 	var f := Type.face(weight, mono, track)
-	var w := f.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
+	var w := f.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x if align != 0 else 0.0
 	var x := at.x - (w if align == 2 else (w * 0.5 if align == 1 else 0.0))
 	draw_string_outline(f, Vector2(x, at.y), words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, 5, Color(0, 0, 0, 0.45 * col.a))
 	draw_string(f, Vector2(x, at.y), words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, col)
-	return w
 
 
 func _draw() -> void:
+	if _warm_combat_text:
+		# Rasterize changing counters and the first hit/execute prompts before
+		# the loading screen goes away. Use the actual scale and outline widths.
+		var scale_: float = Game.settings.hud_scale
+		var pos := Vector2(0, -200)
+		for px in [54, 64]:
+			_write("0123456789", pos, int(px * scale_), 700)
+		_write("0123456789", pos, int(26 * scale_), 600)
+		_write("PENDING", pos, int(14 * scale_), 700, Type.RED, 0, false, 1)
+		_write("Progress filed", pos, 24, 600)
+		_write("DENY " + Game.key_name("stamp"), pos, 20, 700)
 	if p == null or not is_instance_valid(p) or not p.alive:
 		_captions()
 		return
@@ -424,7 +452,10 @@ func _captions() -> void:
 	var f := Type.face(500)
 	var words: String = _cap[1]
 	var wide := minf(size.x * 0.52, 940.0)
-	var box := f.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, wide, 27)
+	if _cap_width != wide:
+		_cap_width = wide
+		_cap_box = f.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, wide, 27)
+	var box := _cap_box
 	var y := size.y - 34.0 - box.y
 	var bw := maxf(box.x, 200.0) + 56
 	draw_rect(Rect2(size.x * 0.5 - bw * 0.5, y - 40, bw, box.y + 58), Color(0.02, 0.02, 0.025, 0.66 * a))

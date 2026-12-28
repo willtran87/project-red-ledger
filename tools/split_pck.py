@@ -216,16 +216,22 @@ def patch_index_html(html_path: Path, index_pck_size: int, cache_ver: str) -> No
         raise ValueError(f"Could not update GODOT_CONFIG.fileSizes['index.pck'] in {html_path}")
 
     ver_tag = f'<script>window.__RL_CACHE_VER="{cache_ver}";</script>'
-    swap_tag = '<script src="webgl-fast-swap.js"></script>'
+    # A cached helper from the previous build can silently retain the old
+    # WebGL path. Version it independently of the much larger chapter packs.
+    helper = html_path.with_name("webgl-fast-swap.js")
+    swap_tag = f'<script src="{helper.name}?v={file_md5(helper)[:12]}"></script>'
     # Idempotently remove any previously injected cache version tag.
     updated = re.sub(
         r'<script>\s*window\.__RL_CACHE_VER\s*=\s*"[^"]*";\s*</script>\s*',
         "",
         updated,
     )
-    if swap_tag not in updated:
-        raise ValueError(f"Could not find {swap_tag} in {html_path}")
-    updated = updated.replace(swap_tag, ver_tag + swap_tag, 1)
+    updated, count = re.subn(
+        r'<script src="webgl-fast-swap\.js(?:\?v=[a-f0-9]+)?"></script>',
+        ver_tag + swap_tag, updated, count=1,
+    )
+    if count != 1:
+        raise ValueError(f"Could not find {helper.name} in {html_path}")
     html_path.write_text(updated, encoding="utf-8")
 
 

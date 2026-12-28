@@ -72,6 +72,8 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
+	if is_web():
+		Rig.WebPose.flush()
 	_watch()
 	if not get_tree().paused:
 		clock += dt

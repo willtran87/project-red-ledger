@@ -4,6 +4,13 @@ extends RefCounted
 ## into strictly indexed ArrayMeshes, preserving authored UVs, vertex colors,
 ## normals, and tangents while cutting draw calls.
 
+const WebShadow = preload("res://src/world/web_shadow.gd")
+
+
+static func batch_archive_shadows(sources: Array[MeshInstance3D]) -> void:
+	if Game.is_web() and Game.chapter == 2 and int(Game.settings.quality) > 0:
+		WebShadow.batch_fixed_group(sources)
+
 
 static func merge_nodes(parent: Node3D, root_nodes: Array, label := "merged") -> Array[MeshInstance3D]:
 	var sources: Array[MeshInstance3D] = []

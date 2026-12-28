@@ -9,6 +9,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for a in OS.get_cmdline_user_args():
 		o[a.get_slice("=", 0)] = a.substr(a.find("=") + 1)
+	var rounds := int(o.get("rounds", 3))
+	if rounds < 3 or not OS.is_debug_build():
+		printerr("LEAK needs a debug build and at least 3 rounds to compare against round 2.")
+		get_tree().quit(2)
+		return
 	Game.bot = true
 	Game.resume = {}
 	Game.save_file = "user://test_leak.json"
@@ -17,7 +22,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var rows := []
 	Engine.time_scale = 3.0
-	for n in int(o.get("rounds", 3)):
+	for n in rounds:
 		for ch: String in str(o.get("ch", "0,1,2,3,4")).split(","):
 			main._kit(int(ch))
 			main.play(int(ch))
@@ -33,15 +38,18 @@ func _ready() -> void:
 		print("round %d: %.0f MB, %d objects, %d nodes, %d orphans, %d resources" % ([n + 1] + r))
 	var a: Array = rows[1]
 	var z: Array = rows[-1]
-	var turns := maxi(rows.size() - 2, 1)
+	var turns := rows.size() - 2
 	var mb: float = (z[0] - a[0]) / turns
 	var obs: float = (z[1] - a[1]) / turns
 	print("each further round adds %.1f MB and %d objects" % [mb, obs])
-	print("LEAK %s" % ("ok" if mb < 4.0 and obs < 400 and z[3] <= a[3] else "found"))
+	var ok: bool = mb < 4.0 and obs < 400 and z[3] <= a[3]
+	print("LEAK %s" % ("ok" if ok else "found"))
 	for f: String in ["user://test_leak.json", "user://test_leak.json.bak"]:
 		if FileAccess.file_exists(f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
-	get_tree().quit()
+	# Let the mixer release playing streams only after measuring retention.
+	await preload("res://test/frame_budget.gd").finish_audio(get_tree())
+	get_tree().quit(0 if ok else 1)
 
 
 ## Stands among the enemies and fires everything at them.

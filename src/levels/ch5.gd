@@ -241,6 +241,7 @@ func _gate_lock(x: float, z: float, flag: String) -> void:
 # ------------------------------------------------------------------ what happens
 
 func story() -> void:
+	Sfx.prepare_web_loops(self, ["music/hold", "music/boss_final_1", "music/boss_final_2"])
 	Sfx.ambience("machine", -4.0)
 	RenderingServer.global_shader_parameter_set("ink_level", 0.42)
 	zone("chute", [-4.6, -4.6, 4.6, 4.6], func() -> void: Sfx.say("m_501"))

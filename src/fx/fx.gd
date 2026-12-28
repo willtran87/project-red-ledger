@@ -6,6 +6,12 @@ const TRACERS := 48
 const LIGHTS := 14
 const CHUNKS := 90
 
+class Debris extends RigidBody3D:
+	var meshes: Array
+	var remaining: float
+	var fading := false
+
+
 var _pools := {}
 var _next := {}
 var _decals: Array[Decal] = []
@@ -16,7 +22,7 @@ var _rings: Array = []
 var _ring_i := 0
 var _lights: Array = []
 var _light_i := 0
-var _chunks: Array[RigidBody3D] = []
+var _chunks: Array[Debris] = []
 var _busy := 0.0  ## seconds until the last streak, ring or flash has gone
 var _tex := {}
 var _flat_curve: CurveTexture
@@ -389,7 +395,6 @@ func throw(d: Node3D, xf: Transform3D, from: Vector3, dir: Vector3, power: float
 		for mi: MeshInstance3D in _meshes(p):
 			var big := mi.mesh.get_aabb().size.length() * xf.basis.get_scale().x
 			small = big < 0.5
-			mi.layers = 1 << 16
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mi.visibility_range_end = clampf(big * 40.0, 18.0, 60.0)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -578,15 +583,20 @@ func chunk(piece: Node3D, vel: Vector3, spin: float, keep := 9.0) -> void:
 	var xf := piece.global_transform
 	var box := AABB()
 	var first := true
-	for mi: MeshInstance3D in _meshes(piece):
+	var meshes := _meshes(piece)
+	for mi: MeshInstance3D in meshes:
 		if mi.mesh:
+			# Restored limbs and loose props can still have the default room
+			# layer. Moving debris uses actor lighting and never takes decals.
+			mi.layers = 1 << 16
 			var a := (xf.affine_inverse() * mi.global_transform) * mi.mesh.get_aabb()
 			box = a if first else box.merge(a)
 			first = false
 	if first:
 		piece.queue_free()
 		return
-	var rb := RigidBody3D.new()
+	var rb := Debris.new()
+	rb.meshes = meshes
 	rb.collision_layer = 16
 	rb.collision_mask = 1
 	rb.mass = clampf(box.get_volume() * 90.0, 0.4, 40.0)
@@ -608,7 +618,7 @@ func chunk(piece: Node3D, vel: Vector3, spin: float, keep := 9.0) -> void:
 	piece.transform = Transform3D(Basis.from_scale(xf.basis.get_scale()), Vector3.ZERO)
 	rb.linear_velocity = vel
 	rb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spin
-	rb.set_meta("die", keep * randf_range(0.8, 1.2))
+	rb.remaining = keep * randf_range(0.8, 1.2)
 	_chunks.append(rb)
 	if _chunks.size() > (48 if Game.is_web() else CHUNKS):
 		var old: RigidBody3D = _chunks.pop_front()
@@ -637,16 +647,16 @@ func _process(dt: float) -> void:
 		if not is_instance_valid(c):
 			_chunks.remove_at(i)
 			continue
-		var left: float = c.get_meta("die") - dt
-		c.set_meta("die", left)
-		if left < 1.0:
-			var d := clampf(1.0 - left, 0.0, 1.0)
-			for mi: MeshInstance3D in _meshes(c):
-				Mats.set_dissolve(mi, d > 0.0)
-				mi.set_instance_shader_parameter("dissolve", d)
-		if left <= 0.0:
+		c.remaining -= dt
+		if c.remaining <= 0.0:
 			_chunks.remove_at(i)
 			c.queue_free()
+		elif c.remaining < 1.0:
+			for mi: MeshInstance3D in c.meshes:
+				if not c.fading:
+					Mats.set_dissolve(mi, true)
+				mi.set_instance_shader_parameter("dissolve", 1.0 - c.remaining)
+			c.fading = true
 
 
 ## Streaks, rings and flashes, on their way out.

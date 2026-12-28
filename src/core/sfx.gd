@@ -14,6 +14,8 @@ var _p3: Array[AudioStreamPlayer3D] = []
 var _p2: Array[AudioStreamPlayer] = []
 var _i3 := 0
 var _i2 := 0
+var _pellet_hits: Dictionary[String, PackedVector3Array] = {}
+var _group_impacts := false
 var _music := {}  ## calm, fight -> player
 var _music_id := ""
 var _heat := 0.0  ## 0 calm, 1 fight
@@ -161,6 +163,36 @@ func fetch_async(budget_ms := 3.0) -> void:
 	_fetching = false
 
 
+## Loading a WAV does not decode its Web Audio sample. Prepare common combat
+## sounds in small batches before control returns, without advancing the RNG.
+func prepare_web_combat(level: Level) -> void:
+	var families := {"impact": true, "step": true, "riveter": true, "repeater": true,
+		"staple": true, "launcher": true, "explosion": true, "weapon": true,
+		"hurt": true, "pa": true, "phone": true, "debris": true}
+	if Game.chapter == 2:
+		# These can all start in the same tick as a hit, execution or pickup.
+		# Opening the WAV alone still leaves a synchronous decode on first play.
+		for family in ["glass", "door", "switch", "ui", "stamp", "rivet", "recover",
+				"falter", "pickup", "dash", "jump", "land", "settle", "dry", "spawn"]:
+			families[family] = true
+	for enemy in level.enemies:
+		families[enemy.kind] = true
+	var start := Time.get_ticks_usec()
+	for key: String in _bank:
+		if not families.has(key.get_slice("_", 0)) or key.ends_with("_loop"):
+			continue
+		for i in _bank[key].size():
+			_prepare_sample(_open(key, i))
+			if Time.get_ticks_usec() - start >= 4000:
+				await get_tree().process_frame
+				start = Time.get_ticks_usec()
+
+
+func _prepare_sample(stream_: AudioStream) -> void:
+	if stream_ and not AudioServer.is_stream_registered_as_sample(stream_):
+		AudioServer.register_stream_as_sample(stream_)
+
+
 ## Preload voice clips for the active chapter, 1 file per frame.
 func preload_chapter_voices(ch: int) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -177,6 +209,7 @@ func preload_chapter_voices(ch: int) -> void:
 		if _voice_cache.has(path) or not ResourceLoader.exists(path):
 			continue
 		_voice_cache[path] = load(path)
+		_prepare_sample(_voice_cache[path])
 		if not is_inside_tree():
 			return
 		await get_tree().process_frame
@@ -202,6 +235,23 @@ func play(name: String, db := 0.0, pitch := 1.0, wobble := 0.04, bus := "Effects
 	p.play()
 
 
+## A single riveter shot can start twelve positional Web Audio voices on
+## the same target. Keep a voice per material and distinct impact location.
+func group_impacts(enabled: bool) -> void:
+	_group_impacts = enabled
+	_pellet_hits.clear()
+
+
+func _heard_impact(name: String, pos: Vector3) -> bool:
+	var hits := _pellet_hits.get(name, PackedVector3Array()) as PackedVector3Array
+	for hit in hits:
+		if hit.distance_squared_to(pos) < 1.0:
+			return true
+	hits.append(pos)
+	_pellet_hits[name] = hits
+	return false
+
+
 ## A sound in the world.
 func at(name: String, pos: Vector3, db := 0.0, pitch := 1.0, reach := 1.0, wobble := 0.05) -> void:
 	var s := stream(name)
@@ -210,13 +260,23 @@ func at(name: String, pos: Vector3, db := 0.0, pitch := 1.0, reach := 1.0, wobbl
 	var cam := get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_to(pos) > 70.0 * reach:
 		return
+	# Roll stream and pitch even for a duplicate. Pellet spread uses the same RNG.
+	var rate := pitch * randf_range(1.0 - wobble, 1.0 + wobble)
+	if _group_impacts and name.begins_with("impact_") and _heard_impact(name, pos):
+		return
 	var p := _p3[_i3]
 	_i3 = (_i3 + 1) % VOICES_3D
 	p.stream = s
+	# A single shot can otherwise construct several Web Audio graphs in
+	# the physics tick. Mix impacts together through the existing Effects bus.
+	# These players are shared across chapters and sound families.
+	if Game.is_web():
+		var mix_impact := Game.chapter == 2 and name.begins_with("impact_")
+		p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM if mix_impact else AudioServer.PLAYBACK_TYPE_DEFAULT
 	p.volume_db = db + _trim(name)
 	p.unit_size = 7.0 * reach
 	p.max_distance = 70.0 * reach
-	p.pitch_scale = pitch * randf_range(1.0 - wobble, 1.0 + wobble)
+	p.pitch_scale = rate
 	p.global_position = pos
 	p.reset_physics_interpolation()
 	p.play()
@@ -261,6 +321,23 @@ func loop(name: String, parent: Node3D, db := 0.0, reach := 1.0, pitch := 1.0) -
 	if p.stream:
 		p.play(randf() * p.stream.get_length())
 	return p
+
+
+## The Web audio driver decodes a whole sample on first play. Keep the
+## pending loops on the level so they can be released on chapter changes.
+func prepare_web_loops(level: Node, paths: Array[String]) -> void:
+	if not Game.is_web():
+		return
+	var loops: Array[AudioStream] = []
+	for path in paths:
+		var stream := load(DIR + path + ".ogg") as AudioStreamOggVorbis
+		if stream == null:
+			continue
+		stream.loop = true
+		if not AudioServer.is_stream_registered_as_sample(stream):
+			AudioServer.register_stream_as_sample(stream)
+		loops.append(stream)
+	level.set_meta("audio_loops", loops)
 
 
 func music(id: String, fade := 1.5) -> void:
@@ -333,7 +410,8 @@ func _process(dt: float) -> void:
 		if _voice.playing:
 			_voice.stream_paused = true
 		return
-	_voice.stream_paused = false
+	if _voice.stream_paused:
+		_voice.stream_paused = false
 	_now += dt
 	if not _queue.is_empty() and _now >= _busy_until:
 		var q: Array = _queue.pop_front()
@@ -349,7 +427,12 @@ func _process(dt: float) -> void:
 func _blend(p: AudioStreamPlayer, k: float, trim: float, dt: float) -> void:
 	if is_instance_valid(p) and p.playing:
 		var want := linear_to_db(maxf(k, 0.001)) + trim
-		p.volume_db = lerpf(p.volume_db, maxf(want, -60.0), minf(1.0, dt * 6.0))
+		var current := p.volume_db
+		var next := lerpf(current, maxf(want, -60.0), minf(1.0, dt * 6.0))
+		# AudioStreamPlayer stores a float32. Once the fade settles, avoid
+		# resending the same volume to the browser's mixer on every frame.
+		if not Game.is_web() or Vector2(next, 0).x != current:
+			p.volume_db = next
 
 
 var _last_pa := -100.0

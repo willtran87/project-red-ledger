@@ -35,6 +35,11 @@ func _ready() -> void:
 		title()
 
 
+func _exit_tree() -> void:
+	# Cached model templates live outside the scene tree.
+	Mats.forget()
+
+
 func title() -> void:
 	_hide_web_gate()
 	_drop_level()
@@ -88,6 +93,10 @@ func play(ch: int) -> void:
 				bar.size.x = 420.0 * base * k)
 	level = (load(Game.CHAPTERS[ch].script) as GDScript).new()
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
+	# Before raise_up finishes, room visibility and the shadow budget haven't
+	# been applied yet. Skip drawing that temporary scene in the browser.
+	if Game.is_web():
+		level.visible = false
 	add_child(level)
 	level.finished.connect(_finished)
 	level.lost.connect(_lost)
@@ -100,12 +109,22 @@ func play(ch: int) -> void:
 	# Let the bounce light settle and the shaders compile before anyone sees it, and before anyone moves.
 	level.player._process(0.016)
 	level.process_mode = Node.PROCESS_MODE_DISABLED
+	if Game.is_web():
+		if DisplayServer.get_name() != "headless":
+			await Sfx.prepare_web_combat(level)
+			await Sfx.preload_chapter_voices(ch)
+		level.visible = true
+		await RenderingServer.frame_post_draw
 	await Warm.survey(level, func(k: float) -> void:
 		if is_instance_valid(bar):
 			bar.size.x = 420.0 * (0.60 + 0.15 * k))
 	await Warm.run(level, 6, func(k: float) -> void:
 		if is_instance_valid(bar):
 			bar.size.x = 420.0 * (0.75 + 0.25 * k))      # last, because it has to be done with the settings that will be used
+	if DisplayServer.get_name() != "headless":
+		# Compile the HUD and damage overlay underneath the opaque loading screen.
+		hud.visible = true
+		await hud.warm_overlay()
 	var settle := 2 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 24
 	for i in settle:
 		await get_tree().process_frame
@@ -114,10 +133,6 @@ func play(ch: int) -> void:
 	menu.clear()
 	hud.visible = true
 	busy = false
-	if Game.is_web() and DisplayServer.get_name() != "headless":
-		Sfx.fetch_async(3.0)
-		Sfx.preload_chapter_voices(ch)
-		Warm.preload_web_background(level)
 	if Game.resume.is_empty() or Game.resume.get("chapter") != ch:
 		level.save_here()
 	if Game.is_web() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

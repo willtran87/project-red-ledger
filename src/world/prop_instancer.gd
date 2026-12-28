@@ -2,8 +2,8 @@ class_name PropInstancer
 extends RefCounted
 ## Merges all intact breakable/non-live props in a room (both singletons and repeated
 ## props) into one indexed MeshInstance3D per (material, cast_shadow, layers, gi_mode)
-## bucket. Hidden props ("when": "blackout", destroyed props) contribute zero vertices.
-## Visibility toggles mark only touched buckets dirty and rebuild once via call_deferred.
+## bucket. Visibility changes are coalesced once per touched bucket. Web hides
+## destroyed props in place so a hit need not upload the entire room again.
 
 
 class RoomBatch:
@@ -25,6 +25,33 @@ class RoomBatch:
 		_flush_queued = false
 		_flush()
 
+	## A missing index span means the object wasn't in the last full upload.
+	## Showing one again needs a rebuild. Hiding one only needs zero-area
+	## triangles in its own span, leaving the other props and attributes intact.
+	func _hide_only(bk: Dictionary, mi: MeshInstance3D) -> bool:
+		if mi.mesh == null:
+			return false
+		var end := 0.0
+		var unbounded := false
+		var any := false
+		for entry: Dictionary in bk.entries:
+			if entry.vis:
+				if entry.offset < 0:
+					return false
+				any = true
+				unbounded = unbounded or entry.vis_end <= 0.0
+				end = maxf(end, entry.vis_end)
+		for entry: Dictionary in bk.entries:
+			if not entry.vis and entry.offset >= 0:
+				var empty := PackedByteArray()
+				empty.resize(entry.i_global.size() * bk.stride)
+				empty.fill(0)
+				RenderingServer.mesh_surface_update_index_region(mi.mesh.get_rid(), 0, entry.offset * bk.stride, empty)
+				entry.offset = -1
+		mi.visibility_range_end = 0.0 if unbounded else end
+		mi.visible = any
+		return true
+
 	func _flush() -> void:
 		_flush_queued = false
 		if not is_instance_valid(room_node):
@@ -37,17 +64,21 @@ class RoomBatch:
 			var mi: MeshInstance3D = bk.mi
 			if not is_instance_valid(mi):
 				continue
+			if Game.is_web() and _hide_only(bk, mi):
+				continue
 
 			var vis_end := 0.0
 			var has_unbounded := false
 			var i_out := PackedInt32Array()
 			var entries: Array = bk.entries
 			for e: Dictionary in entries:
+				e.offset = -1
 				if not e.vis:
 					continue
 				var eg: PackedInt32Array = e.i_global
 				if eg.is_empty():
 					continue
+				e.offset = i_out.size()
 				i_out.append_array(eg)
 				var ve: float = e.vis_end
 				if ve <= 0.0:
@@ -75,6 +106,7 @@ class RoomBatch:
 			var am := ArrayMesh.new()
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			am.surface_set_material(0, bk.mat)
+			bk.stride = RenderingServer.mesh_surface_get_format_index_stride(am.surface_get_format(0), bk.v_all.size())
 			mi.mesh = am
 			mi.visibility_range_end = 0.0 if has_unbounded else vis_end
 			mi.visible = true

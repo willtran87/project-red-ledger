@@ -188,7 +188,7 @@ func furnish() -> void:
 		wall("legal", "archive_shelf", "w", z)
 		wall("legal", "archive_shelf", "e", z)
 	prop("legal", "reading_table", 36, 10.4, 0)
-	prop("legal", "reading_table", 36, 14.6, 0, {"solid": "mesh"})    # a paper lies on it
+	prop("legal", "reading_table", 36, 14.6, 0)
 	for q: Array in [[32.0, 12.4], [40.0, 12.4]]:
 		prop("legal", "card_catalogue", q[0], q[1] - 0.4, 0)
 		prop("legal", "card_catalogue", q[0], q[1] - 0.44, 180)
@@ -196,7 +196,7 @@ func furnish() -> void:
 		bulb("legal", q[0], q[1], 1.6, GREEN, 1.5, 5.5)
 	prop("legal", "chandelier", 36, 12.5, 0, {"up": 4.6, "solid": "", "scale": 0.9})
 	bulb("legal", 36, 12.5, 3.4, WARM, 2.0, 11.0, true)
-	paper("legal", 36.6, 14.5, 0.8, 0, "minutes")
+	paper("legal", 35.76, 14.75, 0.775, 0, "minutes")
 	item("legal", "card_yellow", 36.0, 7.0, {"flag": "card", "need": "legal_clear"})
 
 	# The way in.
@@ -285,6 +285,7 @@ func b_wall_block(x: float) -> void:
 # ------------------------------------------------------------------ what happens
 
 func story() -> void:
+	Sfx.prepare_web_loops(self, ["amb/exec", "amb/storm", "music/boss_director"])
 	Sfx.ambience("exec", -6.0)
 	RenderingServer.global_shader_parameter_set("ink_level", 0.26)
 	zone("hall", [1, -5.6, 27.6, 5.6], func() -> void: Sfx.say("m_401"))

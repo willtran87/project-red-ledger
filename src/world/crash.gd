@@ -171,7 +171,10 @@ func _aside() -> void:
 			to.y = maxf(e.global_position.y, _to.origin.y)
 			var mid := Vector3(_to.origin.x, to.y + 1.6, _to.origin.z)
 			if Combat.ray(self, mid, to + Vector3.UP * 0.9, space, me).is_empty():
+				var before := e.global_position
 				e.global_position = to
+				if e is Enemy:
+					Game.level.crowd_moved(e, before, e.global_position)
 				if e.has_method("reset_physics_interpolation"):
 					e.reset_physics_interpolation()
 				break

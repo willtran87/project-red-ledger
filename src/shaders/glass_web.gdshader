@@ -9,7 +9,15 @@ uniform float emission_energy = 0.0;
 uniform bool held = false;
 uniform float view_fov = 62.0;
 
+#include "web_pose.gdshaderinc"
+
 void vertex() {
+	if (rig_row > 0) {
+		vec3 offset;
+		mat3 joint = read_joint(UV2.x, offset);
+		VERTEX = joint * VERTEX + offset;
+		NORMAL = normalize(joint * NORMAL);
+	}
 	if (held) {
 		Z_CLIP_SCALE = 0.25;
 		float aspect = PROJECTION_MATRIX[1][1] / PROJECTION_MATRIX[0][0];
