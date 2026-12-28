@@ -16,7 +16,7 @@ A ground-up remake of [Red Ledger](https://github.com/willtran87/red-ledger). No
 
 ## Play
 
-Play in the browser at **[willtran87.github.io/red-ledger](https://willtran87.github.io/red-ledger/)** (built automatically by GitHub Actions using Godot 4.8 WebGL 2 export; best in desktop Chrome, Edge, or Firefox with mouse & keyboard). To build the web version locally:
+Play in the browser at **[willtran87.github.io/project-red-ledger](https://willtran87.github.io/project-red-ledger/)** (built automatically by GitHub Actions using Godot 4.8 WebGL 2 export; best in desktop Chrome, Edge, or Firefox with mouse & keyboard). To build the web version locally:
 
 ```bash
 python3 tools/export_web.py --godot /path/to/godot --out dist
