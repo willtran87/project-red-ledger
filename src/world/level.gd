@@ -15,11 +15,17 @@ var b: Builder
 var env: WorldEnvironment
 var player: Player
 var enemies: Array[Enemy] = []
+const CROWD_THRESHOLD := 12
+const EMPTY_CROWD := []
+var _crowd_cells: Dictionary[Vector2i, Array] = {}
+var _crowd_count := 0
+var _crowd_width := 5.0
 var pickups: Array[Pickup] = []
 var usables: Array = []
 var anchors: Array = []
 var barrels: Array = []
 var breakables: Array[Breakable] = []  ## furniture, glass and the rest. Not targets: nothing should aim at a desk
+var _detailed_colliders: Array[StaticBody3D] = []
 var extra_targets: Array = []  ## bosses that are not Enemy
 var zones: Array = []
 var lamps := {}  ## room id -> [Lamp]
@@ -48,6 +54,7 @@ var _taken := {}
 var _fired := {}
 var _turns := {}
 var _graves: Array = []
+var _pending_foes := {}
 var _maps := {}
 static var lost_maps := 0  ## how often a walking map had to be put back
 var _pvs := {}
@@ -60,6 +67,7 @@ var _boxes := {}
 var _nav_links: Array[RID] = []
 var _regions: Array[RID] = []
 var _rebaking := false
+var _rebake_pending := 0
 var _rebake_again := false
 var _rebake_for: Array = []
 var _crash: Array = []  ## what is about to break, and why
@@ -185,6 +193,11 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	Mats.clear_spares()
+	for group: Array in _pending_foes.values():
+		for enemy: Enemy in group:
+			enemy.free()
+	_pending_foes.clear()
 	Engine.time_scale = 1.0
 	var rids_ := _nav_links + _regions
 	_nav_links = []
@@ -361,7 +374,8 @@ func _make_sure(i: int, nm: NavigationMesh) -> void:
 		await get_tree().physics_frame
 		if not is_inside_tree():
 			return
-		if NavigationServer3D.map_get_closest_point(_maps[i == 1], on).distance_to(on) < 1.0:
+		var map: RID = _maps[i == 1]
+		if NavigationServer3D.map_get_iteration_id(map) > 0 and NavigationServer3D.map_get_closest_point(map, on).distance_to(on) < 1.0:
 			return
 		if turn % 12 == 11:
 			lost_maps += 1
@@ -405,32 +419,42 @@ func rebake(done_with: Array = []) -> void:
 		_rebake_again = true
 		return
 	_rebaking = true
-	await get_tree().physics_frame
+	get_tree().physics_frame.connect(_start_rebake, CONNECT_ONE_SHOT)
+
+
+func _start_rebake() -> void:
 	if not is_inside_tree():
 		return
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(_probe(), src, self)
-	if Game.is_web():
-		await get_tree().process_frame
-		if not is_inside_tree():
-			return
 	var spent := _rebake_for.duplicate()
 	_rebake_for.clear()
-	var count := _regions.size()
-	var left := [count]
-	for i in count:
-		if Game.is_web() and i > 0:
-			await get_tree().process_frame
-			if not is_inside_tree():
-				return
-		var nm := _mesh_for(i == 1)
-		var region: RID = _regions[i]
-		NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func() -> void:
-			if is_instance_valid(self) and not _regions.is_empty():
-				NavigationServer3D.region_set_navigation_mesh(region, nm)
-			left[0] -= 1)
-	while left[0] > 0:
-		await get_tree().process_frame
+	_rebake_pending = _regions.size()
+	if Game.is_web():
+		get_tree().process_frame.connect(_bake_region.bind(0, src, spent), CONNECT_ONE_SHOT)
+	else:
+		for i in _regions.size():
+			_bake_region(i, src, spent)
+
+
+## Bound callbacks expire with the level. A retry can unload it during any bake.
+func _bake_region(i: int, src: NavigationMeshSourceGeometryData3D, spent: Array) -> void:
+	if not is_inside_tree() or i >= _regions.size():
+		return
+	if Game.is_web() and i + 1 < _regions.size():
+		get_tree().process_frame.connect(_bake_region.bind(i + 1, src, spent), CONNECT_ONE_SHOT)
+	var nm := _mesh_for(i == 1)
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _region_ready.bind(_regions[i], nm, spent))
+
+
+func _region_ready(region: RID, nm: NavigationMesh, spent: Array) -> void:
+	if not is_inside_tree():
+		return
+	if region in _regions:
+		NavigationServer3D.region_set_navigation_mesh(region, nm)
+	_rebake_pending -= 1
+	if _rebake_pending > 0:
+		return
 	for id: String in spent:
 		open_way(id, false)
 	_rebaking = false
@@ -602,7 +626,7 @@ func _build_portals() -> void:
 			if e.open:
 				add_edge.call(r.id, e.other.id, true, null)
 			for q: Dictionary in e.holes:
-				if q.door.opt.get("window", false):
+				if q.window:
 					add_edge.call(r.id, e.other.id, true, null)
 	for d: Door in doors.values():
 		if is_instance_valid(d) and d.rooms.size() >= 2:
@@ -722,7 +746,9 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 	var cond: bool = opt.has("when") or opt.has("until")
 	n.set_meta("live", live)
 	n.set_meta("cond", cond)
-	var solid: Variant = opt.get("solid", "box")
+	# A reading table's full bounds include two lamps and stacks of paper.
+	# Only the tabletop supports documents and blocks the player's reach.
+	var solid: Variant = opt.get("solid", [3.0, 0.774, 1.1] if name == "reading_table" else "box")
 	var none: bool = solid is String and solid == ""
 	var frail: bool = Breakable.can(name) and not opt.get("steady", false)
 	var flat_scatter := name in ["paper_drift", "paper_pile_a", "paper_pile_b", "paper_pile_c", "desk_clutter_a", "desk_clutter_b", "desk_clutter_c"]
@@ -779,8 +805,53 @@ func prop(room: String, name: String, x: float, z: float, deg := 0.0, opt := {})
 		body.add_to_group("navmesh")
 	n.add_child(body)
 	n.set_meta("body", body)
+	if Game.is_web() and solid is String and solid == "mesh":
+		if name == "reception_counter" or name == "lift_cage":
+			_use_movement_shell(body)
 	_when(n, opt)
 	return n
+
+
+class MovementShell:
+	extends StaticBody3D
+
+	func _init() -> void:
+		collision_layer = Combat.FENCE
+		collision_mask = 0
+
+	func panel(size: Vector3, pos: Vector3, turn := Basis.IDENTITY) -> void:
+		var shape := BoxShape3D.new()
+		shape.size = size
+		var c := CollisionShape3D.new()
+		c.shape = shape
+		c.transform = Transform3D(turn, pos)
+		add_child(c)
+
+
+## Keep the detailed mesh for shots, sight, debris and navigation. Character
+## sweeps against these two props can take over 100 ms in Web GodotPhysics.
+func _use_movement_shell(body: StaticBody3D) -> void:
+	if body is Breakable:
+		body.build_counter_shell()
+	else:
+		_lift_shell(body)
+	_detailed_colliders.append(body)
+	player.add_collision_exception_with(body)
+	for e in enemies:
+		e.add_collision_exception_with(body)
+
+
+## Dimensions in lift_cage model space, open towards +Z.
+func _lift_shell(body: StaticBody3D) -> void:
+	var shell := MovementShell.new()
+	body.add_child(shell)
+	shell.panel(Vector3(3, 0.11, 3), Vector3(0, -0.055, 0))
+	shell.panel(Vector3(3, 0.03, 3), Vector3(0, 2.785, 0))
+	shell.panel(Vector3(3, 2.8, 0.11), Vector3(0, 1.4, -1.445))
+	for side in [-1, 1]:
+		shell.panel(Vector3(0.11, 2.8, 3), Vector3(side * 1.445, 1.4, 0))
+	shell.panel(Vector3(2.8, 0.20, 0.10), Vector3(0, 2.7, 1.445))
+	shell.panel(Vector3(0.14, 0.42, 0.26), Vector3(1.33, 1.32, 0.95))
 
 
 ## Which light a model takes, how far off it is still drawn, and whether it throws a shadow.
@@ -794,19 +865,9 @@ static func fit(n: Node3D, layers: int, live := false, noshadow := false) -> voi
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Solid in the shape of the model itself, with fast compound boxes for static
-## high-poly furniture where a box (or shelf + back column) matches gameplay identically.
+## Solid in the shape of the model itself, with a shelf and back column for the tube station.
 func mesh_shapes(body: StaticBody3D, n: Node3D) -> void:
 	var pname := str(n.get_meta("prop", ""))
-	if pname == "reading_table":
-		var bb := bounds(n)
-		var sh := BoxShape3D.new()
-		sh.size = bb.size.max(Vector3.ONE * 0.05)
-		var cs := CollisionShape3D.new()
-		cs.shape = sh
-		cs.position = bb.get_center()
-		body.add_child(cs)
-		return
 	if pname == "tube_station":
 		var bb := bounds(n)
 		var shelf_y := clampf(0.84, bb.position.y + 0.05, bb.end.y)
@@ -858,6 +919,8 @@ static func show_thing(n: Node3D, yes: bool) -> void:
 	for c: StaticBody3D in n.find_children("*", "StaticBody3D", true, false):
 		if c is Breakable:
 			c.shown(yes)
+		elif c is MovementShell:
+			c.collision_layer = Combat.FENCE if yes else 0
 		else:
 			c.collision_layer = Combat.WORLD if yes else 0
 
@@ -995,8 +1058,8 @@ func text(room: String, words: String, pos: Vector3, deg: float, size: float, co
 	return l
 
 
-## A sign: a painted panel with lettering on it.
-func sign_(room: String, words: String, pos: Vector3, deg: float, h := 0.3, mat := "paint_dark", col := Color("f4f1ea")) -> void:
+## A painted panel with lettering. Position and angle are local to the mount, if supplied.
+func sign_(room: String, words: String, pos: Vector3, deg: float, h := 0.3, mat := "paint_dark", col := Color("f4f1ea"), mount: Node3D = null) -> void:
 	var r: Builder.Room = b.rooms[room]
 	var w := 0.0
 	for line in words.split("\n"):
@@ -1005,22 +1068,28 @@ func sign_(room: String, words: String, pos: Vector3, deg: float, h := 0.3, mat 
 	var bs := Basis(Vector3.UP, deg_to_rad(deg))
 	var g := Geo.new()
 	g.box(mat, Transform3D(bs, pos), Vector3(w + h * 0.8, h * (0.75 + 0.62 * n), 0.03), 0.006)
+	var label := text(room, words, pos + bs.z * 0.018, deg, h * 0.55, col)
+	if mount:
+		# Keep both pieces out of the room's static mesh batch.
+		var plate := g.build(mount, r.layer, false)[0]
+		plate.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		label.reparent(plate, false)
+		return
 	if not _props.has(room):
 		_props[room] = []
 	for sm in g.build(r.node, r.layer, false):
 		sm.set_meta("merge_static", true)
 		_props[room].append(sm)
-	text(room, words, pos + bs.z * 0.018, deg, h * 0.55, col)
 
 
 ## The Model's handwriting. Appears a letter at a time the first time you come near.
-func ink(room: String, words: String, pos: Vector3, deg: float, size := 0.3, width := 0.0, near := 9.0) -> Label3D:
+func ink(room: String, words: String, pos: Vector3, deg: float, size := 0.3, width := 0.0, near := 9.0, on_entry_after := "") -> Label3D:
 	var l := text(room, words, pos, deg, size, Color(0.95, 0.03, 0.06), {"mono": true, "shaded": false, "width": width, "gap": 0.0})
 	l.modulate = Color(0.75, 0.02, 0.04)
 	if near > 0.0:
 		var full := words
 		l.text = ""
-		zones.append({"id": uid("z"), "ink": l, "pos": pos, "near": near, "fn": func(instant: bool) -> void:
+		zones.append({"id": uid("z"), "ink": l, "room": room, "pos": pos, "near": near, "on_entry_after": on_entry_after, "fn": func(instant: bool) -> void:
 			if instant:
 				l.text = full
 				return
@@ -1050,18 +1119,107 @@ func item(room: String, name: String, x: float, z: float, opt := {}) -> Pickup:
 	return p
 
 
+## Build the skeleton off-tree. Assign IDs, audio and collisions only when
+## the encounter actually starts, just as for a normal spawn.
+func prepare_foe(kind: String) -> void:
+	var e: Enemy = KINDS[kind].new()
+	e.prepare_rig()
+	if not _pending_foes.has(kind):
+		_pending_foes[kind] = []
+	_pending_foes[kind].append(e)
+
+
+## Separation can only reach across one cell boundary. Include the eight
+## neighbours in each list, in spawn order, so pushes add up exactly as before.
+func crowd_cell(at_: Vector3) -> Vector2i:
+	return Vector2i(floori(at_.x / _crowd_width), floori(at_.z / _crowd_width))
+
+
+func _prepare_crowd() -> void:
+	_crowd_cells.clear()
+	_crowd_count = 0
+	if enemies.size() >= CROWD_THRESHOLD:
+		for e in enemies:
+			_crowd_add(e)
+
+
+func nearby_enemies(here: Vector3) -> Array:
+	# Some test routes remove actors directly, without triggering a kill.
+	if _crowd_count != enemies.size() and (_crowd_count > 0 or enemies.size() >= CROWD_THRESHOLD):
+		_prepare_crowd()
+	if _crowd_count == 0:
+		return enemies
+	return _crowd_cells.get(crowd_cell(here), EMPTY_CROWD)
+
+
+func _crowd_add(e: Enemy) -> void:
+	_crowd_count += 1
+	var cell := crowd_cell(e.global_position)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var key := cell + Vector2i(x, z)
+			if not _crowd_cells.has(key):
+				_crowd_cells[key] = []
+			_crowd_cells[key].append(e)
+
+
+func _crowd_remove(key: Vector2i, e: Enemy) -> void:
+	var group: Array = _crowd_cells[key]
+	group.erase(e)
+	if group.is_empty():
+		_crowd_cells.erase(key)
+
+
+func crowd_moved(e: Enemy, before: Vector3, after: Vector3) -> void:
+	if _crowd_cells.is_empty():
+		return
+	var old := crowd_cell(before)
+	var next := crowd_cell(after)
+	if old == next:
+		return
+	# A crossing changes only lists containing one endpoint but not both.
+	# Mirror each leaving cell across the midpoint to find the entering one.
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var offset := Vector2i(x, z)
+			var delta := old + offset - next
+			if absi(delta.x) > 1 or absi(delta.y) > 1:
+				_crowd_remove(old + offset, e)
+				var key := next - offset
+				if not _crowd_cells.has(key):
+					_crowd_cells[key] = []
+				var group: Array = _crowd_cells[key]
+				var i := group.size()
+				while i > 0 and group[i - 1].spawn_order > e.spawn_order:
+					i -= 1
+				group.insert(i, e)
+
+
 ## opt: group, many (lowest difficulty tier it appears in), up, asleep, facing
 func foe(kind: String, x: float, z: float, y: float, deg := 0.0, opt := {}) -> Enemy:
 	if int(opt.get("many", 0)) > Game.rules().many:
 		return null
-	var e: Enemy = KINDS[kind].new()
+	var pending: Array = _pending_foes.get(kind, [])
+	var e: Enemy = KINDS[kind].new() if pending.is_empty() else pending.pop_back()
 	e.id = uid("e")
+	e.spawn_order = _uid.e
 	e.group = opt.get("group", "")
 	e.need = opt.get("need", "")
 	e.facing = deg_to_rad(deg)
 	e.position = Vector3(x, y + (e.flying if kind == "drone" else 0.05), z)
 	add_child(e)
 	enemies.append(e)
+	var width := e.radius * 2.0 + 0.15
+	if enemies.size() == CROWD_THRESHOLD or width > _crowd_width:
+		_crowd_width = maxf(_crowd_width, width)
+		_prepare_crowd()
+	elif not _crowd_cells.is_empty():
+		_crowd_add(e)
+	for body in _detailed_colliders:
+		e.add_collision_exception_with(body)
+	# A scripted spawn can happen between room changes, while _cull is idle.
+	if _room_now != "" and e.state == Enemy.SLEEP:
+		e.visible = not e._unseen()
 	if not opt.get("free", false):
 		tally.total += 1
 	return e
@@ -1268,6 +1426,8 @@ func save_here() -> void:
 
 
 func _restore(d: Dictionary) -> void:
+	_crowd_cells.clear()
+	_crowd_count = 0
 	for k: String in d.dead:
 		_dead[k] = true
 	for k: String in d.taken:
@@ -1306,6 +1466,7 @@ func _restore(d: Dictionary) -> void:
 		if _dead.has(e.id) and not e.is_queued_for_deletion():
 			enemies.erase(e)
 			e.queue_free()
+	_prepare_crowd()
 	tally = d.tally.duplicate()  # last: replaying the flags counts people twice
 	objective = d.objective
 	player.unpack(d.player)
@@ -1358,7 +1519,10 @@ func _pieces() -> void:
 			if k.shape == null and k.ends() == "worn" and not k.def.get("firm", false) and p.begins_with("wreck/"):
 				for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 					_boxes[mi.mesh.get_rid()] = mi.mesh.create_trimesh_shape()
-			n.free()
+			if Game.is_web() and Game.chapter == 2:
+				Mats.reserve(n)
+			else:
+				n.free()
 	Fx.shards()
 
 
@@ -1587,6 +1751,15 @@ func noise(pos: Vector3, reach: float) -> void:
 
 func enemy_died(e: Enemy, info: Dictionary) -> void:
 	enemies.erase(e)
+	if enemies.size() < CROWD_THRESHOLD:
+		_crowd_cells.clear()
+		_crowd_count = 0
+	elif not _crowd_cells.is_empty():
+		_crowd_count -= 1
+		var cell := crowd_cell(e.global_position)
+		for x in range(-1, 2):
+			for z in range(-1, 2):
+				_crowd_remove(cell + Vector2i(x, z), e)
 	_mercy(e, info.get("kind", "") == "deny")
 	_dead[e.id] = true
 	tally.kills += 1
@@ -1598,6 +1771,7 @@ func enemy_died(e: Enemy, info: Dictionary) -> void:
 
 
 var _mercy_t := -100.0
+const MERCY_DROPS := {"staples": "staples_small", "fasteners": "fasteners_small", "toner": "toner_cell"}
 
 ## Stamp something while you are short and it gives up what you are shortest of.
 ## Anything else only does so when you are almost out.
@@ -1623,7 +1797,7 @@ func _mercy(e: Enemy, stamped: bool) -> void:
 	if g.distance_to(e.global_position) > 3.0:
 		g = near_floor(player.global_position)
 	var p := Pickup.new()
-	p.what = {"staples": "staples_small", "fasteners": "fasteners_small", "toner": "toner_cell"}[worst]
+	p.what = MERCY_DROPS[worst]
 	p.id = uid("i")
 	var mr := b.room_at(g)
 	p.room_layer = mr.layer if mr else 0xFFFF
@@ -1846,10 +2020,9 @@ func _physics_process(dt: float) -> void:
 		if z.has("ink"):
 			if z.pos.distance_to(p) >= z.near:
 				continue
-			if not z.has("room"):
-				var in_: Builder.Room = b.room_at(z.pos)
-				z["room"] = in_.id if in_ else ""
-			if in_sight(z.room if z.room != "" else _room_now):
+			if z.on_entry_after != "" and (_room_now != z.room or not done(z.on_entry_after)):
+				continue
+			if in_sight(z.room):
 				_fired[z.id] = true
 				z.fn.call(false)
 			continue

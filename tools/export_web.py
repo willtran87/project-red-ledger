@@ -18,6 +18,9 @@ from pathlib import Path
 
 SKIP_DIRS = {".git", ".godot", "art", "build", "dist", "shots"}
 REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck", "packs.json", "webgl-fast-swap.js")
+MIB = 1024 * 1024
+STARTUP_LIMIT = 160 * MIB
+TOTAL_LIMIT = 210 * MIB
 
 
 def copy_project(src: Path, dst: Path) -> None:
@@ -109,10 +112,18 @@ def patch_web_imports(work: Path) -> int:
     return patched
 
 
-def run_step(cmd: list[str], label: str) -> None:
+def run_step(cmd: list[str], label: str, *, success_marker: str = "") -> None:
     print(f"\n=== {label} ===")
     print(" ".join(cmd), flush=True)
-    res = subprocess.run(cmd)
+    if success_marker:
+        # Godot can exit successfully at --quit-after without finishing the audit.
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8", errors="replace", timeout=300)
+        print(res.stdout, end="")
+        if success_marker not in res.stdout.splitlines() or "SCRIPT ERROR:" in res.stdout:
+            raise RuntimeError(f"{label} did not complete cleanly")
+    else:
+        res = subprocess.run(cmd)
     if res.returncode != 0:
         raise RuntimeError(f"{label} failed with exit code {res.returncode}")
 
@@ -124,7 +135,7 @@ def main() -> int:
     parser.add_argument(
         "--audit",
         action="store_true",
-        help="Run test/perf_audit.tscn -- assert under gl_compatibility after importing.",
+        help="Check Compatibility scene budgets and Web export sizes.",
     )
     parser.add_argument(
         "--in-place",
@@ -158,6 +169,7 @@ def main() -> int:
             run_step(
                 [godot, "--headless", "--rendering-method", "gl_compatibility", "--path", str(work), "--quit-after", "3600", "res://test/perf_audit.tscn", "--", "assert"],
                 "Performance & regression audit (gl_compatibility)",
+                success_marker="PERF_AUDIT OK (0 failures)",
             )
         out_dir.mkdir(parents=True, exist_ok=True)
         index_html = out_dir / "index.html"
@@ -214,7 +226,7 @@ def main() -> int:
 
     print(f"\n=== Output summary ({out_dir}) ===")
     missing: list[str] = []
-    total_bytes = 0
+    startup_bytes = 0
     for name in REQUIRED_OUTPUTS:
         path = out_dir / name
         if not path.is_file():
@@ -222,30 +234,29 @@ def main() -> int:
             print(f"  MISSING: {name}")
         else:
             sz = path.stat().st_size
-            total_bytes += sz
-            print(f"  {name}: {sz / (1024 * 1024):.2f} MB")
+            startup_bytes += sz
+            print(f"  {name}: {sz / MIB:.2f} MiB")
 
-    # Report split chapter packs and any other exported files.
-    listed = set(REQUIRED_OUTPUTS)
+    # Split chapter packs are loaded later.
     for split_name in ("late_shared.pck", "ch2.pck", "ch3.pck", "ch4.pck", "ch5.pck"):
         split_path = out_dir / split_name
         if split_path.is_file():
             sz = split_path.stat().st_size
-            total_bytes += sz
-            listed.add(split_name)
-            print(f"  {split_name}: {sz / (1024 * 1024):.2f} MB")
+            print(f"  {split_name}: {sz / MIB:.2f} MiB")
 
-    # Include any extra exported assets (audio worklet, icons, etc.) in total
-    extra_bytes = sum(
-        p.stat().st_size
-        for p in out_dir.iterdir()
-        if p.is_file() and p.name not in listed
-    )
-    print(f"  Total ({out_dir.name}): {(total_bytes + extra_bytes) / (1024 * 1024):.2f} MB")
+    # Count everything that Pages will upload, including nested assets.
+    total_bytes = sum(p.stat().st_size for p in out_dir.rglob("*") if p.is_file())
+    print(f"  Startup (required files): {startup_bytes / MIB:.2f} MiB")
+    print(f"  Total ({out_dir.name}): {total_bytes / MIB:.2f} MiB")
 
     if missing:
         print(f"ERROR: Missing expected web export files: {', '.join(missing)}", file=sys.stderr)
         return 1
+    if args.audit:
+        for label, size, limit in (("startup", startup_bytes, STARTUP_LIMIT), ("total", total_bytes, TOTAL_LIMIT)):
+            if size > limit:
+                print(f"ERROR: Web {label} {size / MIB:.2f} MiB exceeds {limit // MIB} MiB", file=sys.stderr)
+                return 1
     return 0
 
 

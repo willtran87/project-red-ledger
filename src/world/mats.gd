@@ -113,18 +113,34 @@ static func get_mat(name: String, variant := "") -> Material:
 	var which: String = params.get("_shader", "")
 	if which == "":
 		which = variant
-	var compat_local := false
-	if which == "local" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+	# WebGL links a separate program for each lighting setup. Share the opaque
+	# shader between scenery, actors and weapons, including the depth pass.
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var compat_local := compat and which in ["local", "view"]
+	var compat_ember := compat and which == "ember"
+	if compat_local:
 		which = ""
-		compat_local = true
+	elif compat_ember:
+		# Keep burning surfaces opaque until an actor actually fades.
+		which = "dissolve" if variant == "dissolve" else ""
+	if variant == "skinned":
+		# Keep pose fetches out of the ordinary world and weapon passes.
+		which = "local"
 	var path := "res://src/shaders/surface%s.gdshader" % ("" if which == "" else "_" + which)
 	if not _shaders.has(path):
 		_shaders[path] = load(path)
 	var m := ShaderMaterial.new()
 	m.resource_name = name
 	m.shader = _shaders[path]
+	if compat and variant in ["skinned", "dissolve"]:
+		m.set_shader_parameter("rig_poses", Rig.WebPose.texture())
 	if compat_local:
 		m.set_shader_parameter("local_space", true)
+		if variant == "view":
+			m.set_shader_parameter("held", true)
+	elif compat_ember:
+		m.set_shader_parameter("local_space", true)
+		m.set_shader_parameter("ember", true)
 	m.set_shader_parameter("tex_a", load("res://assets/tex/%s_a.webp" % tex))
 	m.set_shader_parameter("tex_n", load("res://assets/tex/%s_n.webp" % tex))
 	m.set_shader_parameter("tile", TILE[tex])
@@ -145,6 +161,8 @@ static func _glass(name: String, variant: String) -> Material:
 		var sm := ShaderMaterial.new()
 		sm.resource_name = name
 		sm.shader = _shaders[sp]
+		if variant == "skinned":
+			sm.set_shader_parameter("rig_poses", Rig.WebPose.texture())
 		var col := Color(0.55, 0.63, 0.62, 0.10)
 		var r := 0.04
 		var em := Color.BLACK
@@ -227,14 +245,35 @@ static func dress(root: Node, variant := "") -> void:
 
 
 static var _models := {}
+static var _spares: Dictionary[String, Node3D] = {}
 
 static func has(path: String) -> bool:
 	return ResourceLoader.exists("res://assets/models/%s.glb" % path)
 
 
+## Keep one unused instance per prepared model until its first use or level exit.
+## This also saves the duplicates made to inspect the breakable meshes.
+static func reserve(instance: Node3D) -> void:
+	var key: String = instance.get_meta("_model_key")
+	if _spares.has(key) or _spares.size() >= 64:
+		instance.free()
+	else:
+		_spares[key] = instance
+
+
+static func clear_spares() -> void:
+	for instance: Node3D in _spares.values():
+		instance.free()
+	_spares.clear()
+
+
 ## A dressed copy of a model, or a plain box if it has not been made.
 static func model(path: String, variant := "") -> Node3D:
 	var key := path + ":" + variant
+	if _spares.has(key):
+		var ready := _spares[key]
+		_spares.erase(key)
+		return ready
 	if not _models.has(key):
 		var full := "res://assets/models/%s.glb" % path
 		var n: Node3D
@@ -258,6 +297,7 @@ static func model(path: String, variant := "") -> Node3D:
 
 
 static func forget() -> void:
+	clear_spares()
 	Rig.forget()
 	for n: Node in _models.values():
 		n.free()
@@ -268,7 +308,8 @@ static func forget() -> void:
 static func set_dissolve(mi: MeshInstance3D, active: bool) -> void:
 	if not is_instance_valid(mi) or mi.mesh == null:
 		return
-	var to_variant := "dissolve" if active else "local"
+	MeshMerge.WebShadow.set_dissolve(mi, active)
+	var to_variant := "dissolve" if active else ("skinned" if mi.has_meta("web_pose") else "local")
 	var matches := func(sh: Shader) -> bool:
 		if sh == null:
 			return false

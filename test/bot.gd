@@ -1,7 +1,10 @@
 extends Node
 ## Plays a chapter from end to end the way a person would: walks, opens, reads, fights.
 ##   godot --headless --path . res://test/bot.tscn -- ch=0 speed=6 [diff=2] [god] [reload=2] [limit=900]
+##   godot --path . --resolution 1920x1080 res://test/bot.tscn -- ch=2 budget [frames=30]
 ## Prints where it went, how long it took, what it cost, and anything it could not do.
+const FrameBudget := preload("res://test/frame_budget.gd")
+
 var o := {}
 var main: Node
 var steps: Array = []
@@ -29,9 +32,14 @@ func _ready() -> void:
 	Game.bot = true
 	for a in OS.get_cmdline_user_args():
 		o[a.get_slice("=", 0)] = a.substr(a.find("=") + 1) if a.contains("=") else "1"
+	if o.has("budget"):
+		if not _configure_budget():
+			get_tree().quit(2)
+			return
 	Game.difficulty = int(o.get("diff", 2))
 	Game.speed = float(o.get("speed", 6))
-	Engine.max_physics_steps_per_frame = 32
+	if not o.has("budget"):
+		Engine.max_physics_steps_per_frame = 32
 	Engine.physics_ticks_per_second = int(60 * Game.speed)
 	Engine.time_scale = Game.speed
 	Game.resume = {}
@@ -53,6 +61,8 @@ func _ready() -> void:
 	if ch > 0:
 		main._kit(ch)
 	main.play(ch)
+	if o.has("budget"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	while main.busy:
 		await get_tree().process_frame
 	Game.toast.connect(func(t: String) -> void:
@@ -67,6 +77,40 @@ func _ready() -> void:
 	if over:
 		return
 	print("CH %d  %d enemies  %d items  start" % [ch, main.level.tally.total, main.level.tally.items_total])
+	if o.has("budget"):
+		print("FRAME_BUDGET ch=%d seconds=%s seed=%s diff=%d renderer=%s gpu=%s window=%s quality=%d hold_60=%s scale=%.3f lean=%s" % [
+			ch, o.frames, o.get("seed", "1"), Game.difficulty, RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name(),
+			DisplayServer.window_get_size(), Game.settings.quality, Game.settings.hold_60,
+			get_viewport().scaling_3d_scale, Game.lean])
+
+
+func _configure_budget() -> bool:
+	var args := OS.get_cmdline_args()
+	if DisplayServer.get_name() == "headless" or args.has("--fixed-fps") or args.has("--disable-render-loop"):
+		printerr("FRAME_BUDGET needs a rendered window at real speed. Remove --headless, --fixed-fps and --disable-render-loop.")
+		return false
+	for option: String in o:
+		if option not in ["budget", "ch", "frames", "seed", "diff", "free", "speed", "quiet"]:
+			printerr("FRAME_BUDGET incompatible option: ", option)
+			return false
+	o.get_or_add("frames", "30")
+	o.get_or_add("speed", "1")
+	o.free = "1"
+	if not str(o.speed).is_valid_float() or float(o.speed) != 1.0 or not str(o.frames).is_valid_int() or int(o.frames) < 15:
+		printerr("FRAME_BUDGET requires speed=1 and frames >= 15 seconds.")
+		return false
+	for key: String in ["ch", "diff", "seed"]:
+		if o.has(key) and not str(o[key]).is_valid_int():
+			printerr("FRAME_BUDGET requires an integer for ", key)
+			return false
+	if int(o.get("ch", 0)) not in range(Game.CHAPTERS.size()) or int(o.get("diff", 2)) not in range(Game.LEVELS.size()):
+		printerr("FRAME_BUDGET chapter or difficulty out of range.")
+		return false
+	# Keep saved graphics settings out of comparisons. Game.bot prevents save writes.
+	for key: String in ["quality", "detail", "hold_60", "fov", "hud_scale", "brightness"]:
+		Game.settings[key] = Game.DEFAULTS[key]
+	Game.apply_settings()
+	return true
 
 
 func _hook() -> void:
@@ -137,14 +181,15 @@ func _reach() -> void:
 			print("  ! ", n)
 		print("reach checked: %d things, %d unreachable" % [l.pickups.size() + l.enemies.size() + l.usables.size(), notes.size()])
 		over = true
-		main._drop_level()
-		Mats.forget()
-		get_tree().quit(0 if notes.is_empty() else 1)
+		_finish(notes.is_empty())
 
 
 func _done(ok: bool) -> void:
 	if over:
 		return
+	if o.has("budget"):
+		printerr("FRAME_BUDGET incomplete: chapter stopped before the requested capture ended.")
+		ok = false
 	over = true
 	for a: String in ["fire", "alt_fire", "stamp", "forward", "back", "left", "right"]:
 		Input.action_release(a)
@@ -165,8 +210,14 @@ func _done(ok: bool) -> void:
 		for e in l.enemies:
 			if e.awake():
 				print("  awake: %s at %.1f %.1f %.1f hp %.0f state %d sees %s" % [e.kind, e.global_position.x, e.global_position.y, e.global_position.z, e.hp, e.state, e.sees])
+	_finish(ok)
+
+
+func _finish(ok: bool) -> void:
+	over = true
 	main._drop_level()
 	Mats.forget()
+	await FrameBudget.finish_audio(get_tree())
 	get_tree().quit(0 if ok else 1)
 
 
@@ -175,6 +226,10 @@ var _ft: Array[float] = []
 var _gt: Array[float] = []
 var _tick := 0
 var _pipes := 0
+var _new_pipelines := 0
+var _pipeline_frames := 0
+var _pipeline_over_budget := 0
+var _pipeline_worst_ms := 0.0
 var _load_ := [0.0, 0.0, 0.0]
 var _known := 0
 var _detail := 1.0
@@ -245,46 +300,91 @@ func _process(_dt: float) -> void:
 	if not o.has("frames") or over or main == null or main.busy or main.level == null:
 		_tick = 0
 		return
+	if o.has("budget") and (get_tree().paused or main.menu.showing()):
+		_tick = 0
+		return
 	var now := Time.get_ticks_usec()
 	var pipes := _pipe_count()
-	if _tick > 0 and clock > 0.5:
+	if _tick > 0 and (clock > 0.5 or o.has("budget")):
 		var ms := (now - _tick) / 1000.0
 		_ft.append(ms)
 		_load_[0] += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 		_load_[1] += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		_load_[2] += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
 		_gt.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
+		# Count only deltas inside the same stretch of measured gameplay.
+		# A counter increase and a slow frame can coincide for unrelated reasons.
+		if pipes > _pipes:
+			_new_pipelines += pipes - _pipes
+			_pipeline_frames += 1
+			_pipeline_worst_ms = maxf(_pipeline_worst_ms, ms)
+			if ms > FrameBudget.FRAME_MS:
+				_pipeline_over_budget += 1
 		if ms > 34.0 or pipes > _pipes:
 			var awake := 0
 			for e in main.level.enemies:
 				awake += 1 if is_instance_valid(e) and e.awake() else 0
-			print("  frame %6.1f ms at %5.1f s  script %.1f  physics %.1f  gpu %.1f  new pipelines %d  awake %d  %s" % [ms, clock, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, _gt[-1], pipes - _pipes, awake, steps[mini(step, steps.size() - 1)]])
-			var news := []
-			if Mats._models.size() != _known:
-				news.append(Mats._models.keys().slice(_known))
-			if Game.settings.detail != _detail:
-				news.append("detail %.2f to %.2f" % [_detail, Game.settings.detail])
-			for n in main.level.get_children():
-				if not _kids.has(n.get_instance_id()):
-					news.append(n.get_script().get_global_name() if n.get_script() else n.get_class())
-			if ms > 100.0 or pipes > _pipes:
-				print("        new: %s   room %s   pipelines mesh %d surface %d draw %d" % [news, main.level.player.room.id, Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH), Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE), Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)])
-	_known = Mats._models.size()
-	_detail = Game.settings.detail
-	_kids.clear()
-	for n in main.level.get_children():
-		_kids[n.get_instance_id()] = true
+			# Godot updates these monitors periodically. Only ms is timed for this exact frame.
+			var room: Builder.Room = main.level.player.room
+			print("  frame %6.1f ms at %5.1f s  process %.1f  physics %.1f  gpu %.1f  new pipelines %d  awake %d  room %s  %s" % [
+				ms, clock, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, _gt[-1],
+				pipes - _pipes, awake, room.id if room else "?", steps[mini(step, steps.size() - 1)]])
+			if not o.has("budget") and (ms > 100.0 or pipes > _pipes):
+				_report_changes()
+	if not o.has("budget"):
+		_known = Mats._models.size()
+		_detail = Game.settings.detail
+		_kids.clear()
+		for n in main.level.get_children():
+			_kids[n.get_instance_id()] = true
 	_pipes = pipes
 	_tick = now
 	if clock > float(o.frames) and o.frames != "0":
 		over = true
-		_compared()
-		_ft.sort()
-		_gt.sort()
-		var n := _ft.size()
-		print("FRAMES %d   middle %.1f   95%% %.1f   99%% %.1f   worst %.1f ms   over 20 ms: %d   over 50 ms: %d   gpu middle %.1f  95%% %.1f" % [n, _ft[n / 2], _ft[int(n * 0.95)], _ft[int(n * 0.99)], _ft[-1], _ft.filter(func(x: float) -> bool: return x > 20.0).size(), _ft.filter(func(x: float) -> bool: return x > 50.0).size(), _gt[n / 2], _gt[int(n * 0.95)]])
-		print("PICTURE %.2f million triangles, %.0f draws, %.0f objects a frame, shadows included" % [_load_[0] / n / 1e6, _load_[1] / n, _load_[2] / n])
-		get_tree().quit()
+		_finish(_report_frames())
+
+
+func _report_changes() -> void:
+	var news := []
+	if Mats._models.size() != _known:
+		news.append(Mats._models.keys().slice(_known))
+	if Game.settings.detail != _detail:
+		news.append("detail %.2f to %.2f" % [_detail, Game.settings.detail])
+	for n in main.level.get_children():
+		if not _kids.has(n.get_instance_id()):
+			news.append(n.get_script().get_global_name() if n.get_script() else n.get_class())
+	print("        new: %s   room %s   pipelines mesh %d surface %d draw %d" % [news, main.level.player.room.id if main.level.player.room else "?", Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH), Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE), Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)])
+
+
+func _report_frames() -> bool:
+	_compared()
+	var n := _ft.size()
+	if n == 0:
+		printerr("FRAMES no samples")
+		return false
+	_ft.sort()
+	_gt.sort()
+	var gpu := "unavailable"
+	if _gt[-1] > 0.0:
+		gpu = "middle %.2f  95%% %.2f ms" % [_gt[n / 2], FrameBudget.percentile(_gt, 95)]
+	print("FRAMES %d   mean %.3f   middle %.2f   95%% %.3f   99%% %.3f   worst %.3f ms   over 20 ms: %d   over 50 ms: %d   gpu %s" % [
+		n, FrameBudget.mean_ms(_ft), _ft[n / 2], FrameBudget.percentile(_ft, 95), FrameBudget.percentile(_ft, 99), _ft[-1],
+		_ft.filter(func(x: float) -> bool: return x > 20.0).size(),
+		_ft.filter(func(x: float) -> bool: return x > FrameBudget.STALL_MS).size(), gpu])
+	print("PICTURE %.2f million triangles, %.0f draws, %.0f objects a frame, shadows included" % [_load_[0] / n / 1e6, _load_[1] / n, _load_[2] / n])
+	if _pipeline_frames > 0:
+		print("PIPELINES %d reported across %d frames, %d over %.2f ms, worst %.3f ms" % [
+			_new_pipelines, _pipeline_frames, _pipeline_over_budget, FrameBudget.FRAME_MS, _pipeline_worst_ms])
+	else:
+		print("PIPELINES no increases reported during this capture")
+	if not o.has("budget"):
+		return true
+	var issues := FrameBudget.failures(_ft)
+	if _load_[1] <= 0:
+		issues.append("no draw calls recorded")
+	print("FRAME_BUDGET ", "OK" if issues.is_empty() else "FAILED: " + ", ".join(issues))
+	return issues.is_empty()
 
 
 func _physics_process(dt: float) -> void:
@@ -294,6 +394,8 @@ func _physics_process(dt: float) -> void:
 		if main.level.over:
 			return
 		main._chose("resume", null)
+		if o.has("budget"):
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	var l: Level = main.level
 	var p: Player = l.player
@@ -450,9 +552,7 @@ func _secrets() -> void:
 			print("  MISSED %s%s" % [s.name, why])
 	var all := l.secrets
 	print("SECRETS %d of %d found" % [found, all])
-	main._drop_level()
-	Mats.forget()
-	get_tree().quit(0 if found == all else 1)
+	_finish(found == all)
 
 
 func _reload() -> void:

@@ -16,10 +16,13 @@ A ground-up remake of [Red Ledger](https://github.com/willtran87/red-ledger). No
 
 ## Play
 
-Play in the browser at **[willtran87.github.io/project-red-ledger](https://willtran87.github.io/project-red-ledger/)** (built automatically by GitHub Actions using Godot 4.8 WebGL 2 export; best in desktop Chrome, Edge, or Firefox with mouse & keyboard). To build the web version locally:
+Play in the browser at **[willtran87.github.io/project-red-ledger](https://willtran87.github.io/project-red-ledger/)**. Use a desktop browser with hardware-accelerated WebGL 2 and a mouse and keyboard. The Web version starts on Medium with **Hold 60 frames** off.
+
+To build locally, install Godot 4.8 and its matching Web export templates. Run these commands from the project root, then open [the local build](http://127.0.0.1:8000/).
 
 ```bash
-python3 tools/export_web.py --godot /path/to/godot --out dist
+python3 tools/export_web.py --godot /path/to/godot --audit --out dist
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
 For the native Mac app, open `build/Red Ledger HD.app`. It needs nothing else installed. `build/` is not in git, so after a fresh clone, make it first (below).
@@ -69,6 +72,10 @@ Every control can be changed, for keyboard, mouse and controller, under **Contro
 
 `DESIGN.md` explains the story, rules and art direction. It spoils everything.
 
+Follow the [project rules](AGENTS.md) and [performance budgets](PERFORMANCE.md) when changing the game. Pushes to `main` run the [Pages workflow](.github/workflows/pages.yml), which checks scripts, Compatibility scenes, pack integrity and download sizes before deployment.
+
+**Chapter III still misses the 60 FPS browser target.** See the [combat results and GPU trace](PERFORMANCE.md#chapter-iii-compositor-and-gpu-queue) for the measured frame times and remaining stalls. To inspect a fight, press the backquote key or load the page with `?perf=1`. The [timing guide](PERFORMANCE.md#reading-the-browser-overlay) explains the counters.
+
 | | |
 |---|---|
 | `src/levels` | One script per chapter: rooms, props, fights, story |
@@ -81,7 +88,9 @@ Every control can be changed, for keyboard, mouse and controller, under **Contro
 ### Tests
 
 ```bash
-zsh check.sh                    # every script and shader compiles
+godot --headless --path . res://test/check.tscn
+node test/web_bindings.cjs
+node test/web_pacing.cjs
 ```
 
 ```bash
@@ -108,16 +117,18 @@ The rest are run the same way, as `res://test/NAME.tscn`. Each prints what is wr
 | `pad` | Menus, rebinding and every action with a controller alone |
 | `save` | Saving, loading, and five kinds of damaged file |
 | `leak` | Loads and drops every chapter three times and looks for anything piling up |
+| `perf_audit` | With `-- assert`, checks scene budgets, lighting, shaders, culling and caches in the title and all five chapters |
 | `breaks` | Breaks everything in chapter `ch=N`, walks round what is left, saves and loads it |
 | `meeting` | The boardroom doors in chapter 4, from every place you could be standing when they shut |
+| `interactions` | Checks the washroom sign, claim delivery, checkpoint restoration and documents on reading tables |
 | `wreck` | Photographs places in `ch=N` before, during and after, into `shots=DIR`, and times it (window needed) |
 | `mix` | Loudness of voices, effects and music in the running game |
 | `screen` | Window shapes and full screen (needs a window, so leave out `--headless`) |
 | `tour`, `parade`, `menus` | Photograph every room, enemy and menu page into `shots=DIR` (window needed) |
 
 ```bash
-# Frame times in a real fight. Close other heavy programs first, or the numbers mean nothing
-/Applications/Godot.app/Contents/MacOS/Godot --path . --resolution 3840x2160 res://test/bot.tscn -- ch=2 speed=1 frames=15
+# Measure Chapter III in a rendered window. The chapter index starts at zero.
+/Applications/Godot.app/Contents/MacOS/Godot --path . --resolution 3840x2160 res://test/bot.tscn -- ch=2 budget
 ```
 
 ```bash

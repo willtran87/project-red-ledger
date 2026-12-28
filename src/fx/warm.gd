@@ -27,6 +27,16 @@ static func run(level: Level, frames := 6, step := Callable()) -> void:
 		r.param("glow", Vector4(1, 0.8, 0.2, 1))
 		r.param("hit_flash", 0.4)
 		i += 1
+	# The first fading debris otherwise loads a new shader mid-fight. Draw it
+	# on the actor layer alongside the opaque samples, behind the loading screen.
+	var fading := MeshInstance3D.new()
+	fading.mesh = BoxMesh.new()
+	fading.material_override = Mats.get_mat("steel_dark", "dissolve")
+	fading.layers = 1 << 16
+	fading.scale = Vector3.ONE * 0.1
+	root.add_child(fading)
+	fading.global_position = put.call(0.0, 0.25, 1.5)
+	fading.set_instance_shader_parameter("dissolve", 0.4)
 	# Every weapon, held.
 	p.arms.fetch(true)
 	# Everything that bursts, marks, streaks or flashes.
@@ -97,65 +107,63 @@ static func run(level: Level, frames := 6, step := Callable()) -> void:
 
 
 static var _web_warmed := false
-static var _web_warmed_ember := false
 static var _web_warmed_water := false
 static var _web_warmed_ground := false
-static var _bg_gen := 0
+static var _web_warmed_poses := false
+# Keep the warmed shader alive after the sample mesh is freed. Otherwise the
+# first projectile or hazard in a fight will compile the same program again.
+static var _web_shaders := {}
 
 
-## WebGL 2 background preload: warms remaining shard meshes, weapon viewmodels,
-## chapter breakable parts, and enemy rigs 1 asset per frame after entering gameplay.
-static func preload_web_background(level: Level) -> void:
-	if not Game.is_web() or DisplayServer.get_name() == "headless":
-		return
-	_bg_gen += 1
-	var gen := _bg_gen
-	var tree := level.get_tree()
-	await tree.process_frame
-	if gen != _bg_gen or not is_instance_valid(level) or not level.is_inside_tree():
-		return
-	Fx.shards()
-	await tree.process_frame
-	if gen != _bg_gen or not is_instance_valid(level) or not level.is_inside_tree():
-		return
-	for id: String in Arsenal.DEFS:
-		if gen != _bg_gen or not is_instance_valid(level) or not level.is_inside_tree():
-			return
-		if is_instance_valid(level.player) and is_instance_valid(level.player.arms):
-			level.player.arms.fetch_one(id)
-		await tree.process_frame
-	var seen := {}
-	for k in level.breakables:
-		if not is_instance_valid(k) or seen.has(k.what):
-			continue
-		seen[k.what] = true
-		for path: String in k.parts():
-			if gen != _bg_gen or not is_instance_valid(level) or not level.is_inside_tree():
-				return
-			var tmp := Mats.model(path, "local")
-			tmp.free()
-			await tree.process_frame
-	for n in ResourceLoader.list_directory("res://assets/models/enemies"):
-		if not n.ends_with(".glb") or (n.begins_with("uninsurable") and Game.chapter != 4):
-			continue
-		if gen != _bg_gen or not is_instance_valid(level) or not level.is_inside_tree():
-			return
-		var r := Rig.new(Mats.model("enemies/" + n.get_basename(), "local"))
-		r.free()
-		await tree.process_frame
+static func _web_shader(path: String) -> Shader:
+	if not _web_shaders.has(path):
+		_web_shaders[path] = load(path)
+	return _web_shaders[path]
 
 
-## WebGL 2 shader warm-up: pre-compiles gameplay shader/geometry/lighting
-## permutations once per session behind the loading screen in parallel
-## submission batches so KHR_parallel_shader_compile compiles programs
-## concurrently across GPU worker threads, avoiding ANGLE D3D11 stalls.
-## Chapter-specific shaders (ember, water, ground) are warmed lazily on the
-## first chapter that uses them so Chapter I cold load stays minimal.
+## On single-threaded Web even one uncached rig can take several frames to
+## build. Only prepare this chapter's pickups and reinforcements during load.
+static func _prepare_web_assets(level: Level) -> void:
+	Sfx.fetch()
+	Fx.keep_textures()
+	if Game.chapter == 2:
+		# Execution rewards aren't necessarily placed in the level. Cache the
+		# same dressed meshes Pickup uses without spawning a pickup or rolling RNG.
+		for drop: String in Level.MERCY_DROPS.values():
+			Mats.reserve(Mats.model("pickups/" + drop, "local"))
+		Mats.reserve(Mats.model(Projectile.LOOKS.canister.model, "local"))
+		# The intact desk and its contents use static materials. The loose
+		# versions need local coordinates when the support breaks.
+		Mats.reserve(Mats.model("props/desk_phone", "local"))
+		for support in level.breakables:
+			for rider: Variant in support.riders:
+				if is_instance_valid(rider) and not rider is Breakable and rider.has_meta("prop"):
+					Mats.reserve(Mats.model("props/" + str(rider.get_meta("prop")), "local"))
+	for pickup in level.pickups:
+		if is_instance_valid(pickup) and Arsenal.DEFS.has(pickup.what):
+			level.player.arms.fetch_one(pickup.what)
+	# Level._pieces already prepared breakables and shards. Enemies placed
+	# by story() have also compiled their rigs.
+	var types := {}
+	for arena: Dictionary in level.arenas.values():
+		for wave: Array in arena.waves:
+			for spawn: Array in wave:
+				types[spawn[0]] = true
+	if Game.chapter == 3:
+		types["director"] = true
+	for placed in level.enemies:
+		if is_instance_valid(placed):
+			types.erase(placed.kind)
+	for kind: String in types:
+		level.prepare_foe(kind)
+
+
 static func _run_web(level: Level, step: Callable) -> void:
-	var need_ember := Game.chapter >= 1 and not _web_warmed_ember
+	_prepare_web_assets(level)
 	var need_water := not level.waters.is_empty() and not _web_warmed_water
 	var need_ground := Game.chapter >= 1 and not _web_warmed_ground
-	if _web_warmed and not need_ember and not need_water and not need_ground:
+	var need_poses := Game.chapter == 2 and not _web_warmed_poses
+	if _web_warmed and not need_water and not need_ground and not need_poses:
 		if step.is_valid():
 			step.call(1.0)
 		return
@@ -173,15 +181,13 @@ static func _run_web(level: Level, step: Callable) -> void:
 	fx.process_mode = Node.PROCESS_MODE_ALWAYS
 	var box_mesh := BoxMesh.new()
 	box_mesh.size = Vector3.ONE * 0.04
-	var add_sample := func(mesh: Mesh, mat: Material, pos: Vector3, layer_bit: int, shadow := true, inst_params := {}, parent: Node = null) -> MeshInstance3D:
+	var add_sample := func(mesh: Mesh, mat: Material, pos: Vector3, layer_bit: int, shadow := true) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		mi.material_override = mat
 		mi.layers = layer_bit
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for pk: String in inst_params:
-			mi.set_instance_shader_parameter(pk, inst_params[pk])
-		(parent if parent != null else root).add_child(mi)
+		root.add_child(mi)
 		mi.global_position = pos
 		return mi
 
@@ -199,24 +205,6 @@ static func _run_web(level: Level, step: Callable) -> void:
 			n.visible = false
 			hidden_decals.append(n)
 
-	# Place all samples in a tight 7x2 grid at d=1.65 m (x=-0.24..+0.24 step 0.08, y=+0.06/-0.06)
-	# in front of Chapter I's office north wall (2.71 m). Four centered lights cover all 14
-	# lighting subsets on isolated layers 1<<1..1<<14 (plus 1<<18 outside Decal.cull_mask):
-	#   1<<1 : none
-	#   1<<2 : sl_u
-	#   1<<3 : ol_u
-	#   1<<4 : sl_u + ol_u
-	#   1<<5 : sl_s (claims troffers)
-	#   1<<6 : ol_s
-	#   1<<7 : sl_u + sl_s
-	#   1<<8 : sl_u + ol_s
-	#   1<<9 : ol_u + sl_s
-	#   1<<10: ol_u + ol_s
-	#   1<<11: sl_s + ol_s
-	#   1<<12: sl_u + ol_u + sl_s
-	#   1<<13: sl_u + ol_u + ol_s
-	#   1<<14: sl_u + sl_s + ol_u + ol_s
-	#   1<<18: sl_u + sl_s + ol_u + ol_s (no decals)
 	var add_spot := func(pos: Vector3, target: Vector3, rng: float, angle: float, shadow: bool, mask: int) -> SpotLight3D:
 		var s := SpotLight3D.new()
 		s.shadow_enabled = shadow
@@ -239,167 +227,128 @@ static func _run_web(level: Level, step: Callable) -> void:
 	var spot_pos: Vector3 = put.call(0.0, 0.35, 1.15)
 	var spot_tgt: Vector3 = put.call(0.0, 0.0, 1.65)
 	var omni_pos: Vector3 = put.call(0.0, 0.15, 1.40)
-	var mask_sl_u := (1 << 2) | (1 << 4) | (1 << 7) | (1 << 8) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 18)
-	var mask_sl_s := (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11) | (1 << 12) | (1 << 14) | (1 << 18)
-	var mask_ol_u := (1 << 3) | (1 << 4) | (1 << 9) | (1 << 10) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 18)
-	var mask_ol_s := (1 << 6) | (1 << 8) | (1 << 10) | (1 << 11) | (1 << 13) | (1 << 14) | (1 << 18)
-	var sl_u: SpotLight3D = add_spot.call(spot_pos, spot_tgt, 3.0, 65.0, false, mask_sl_u)
-	var sl_s: SpotLight3D = add_spot.call(spot_pos, spot_tgt, 3.0, 65.0, true, mask_sl_s)
-	var ol_u: OmniLight3D = add_omni.call(omni_pos, 3.0, false, mask_ol_u)
-	var ol_s: OmniLight3D = add_omni.call(omni_pos, 3.0, true, mask_ol_s)
-
-	var warm_chapter_extras := func() -> void:
-		var x := 0.24
-		if need_ember:
-			add_sample.call(box_mesh, Mats.get_mat("char", ""), put.call(x, 0.18, 1.65), 1 << 18, false)
-			x += 0.08
-			_web_warmed_ember = true
-		if need_water and ResourceLoader.exists("res://src/shaders/water.gdshader"):
-			var sm_w := ShaderMaterial.new()
-			sm_w.shader = load("res://src/shaders/water.gdshader")
-			add_sample.call(box_mesh, sm_w, put.call(x, 0.18, 1.65), 1 << 18, false)
-			x += 0.08
-			_web_warmed_water = true
-		if need_ground and ResourceLoader.exists("res://src/shaders/ground.gdshader"):
-			var sm_g := ShaderMaterial.new()
-			sm_g.shader = load("res://src/shaders/ground.gdshader")
-			add_sample.call(box_mesh, sm_g, put.call(x, 0.18, 1.65), 1 << 18, false)
-			_web_warmed_ground = true
-
-	var batch1: Node3D = null
-	var batch1b: Node3D = null
-	var tasks: Array[Callable] = []
-	var wait_frames: Array[int] = []
+	# Each bit in layers 0..15 selects a different subset of four lights.
+	# All sixteen are also inside the decal mask.
+	add_spot.call(spot_pos, spot_tgt, 3.0, 65.0, false, 0xaaaa)
+	add_omni.call(omni_pos, 3.0, false, 0xcccc)
+	add_spot.call(spot_pos, spot_tgt, 3.0, 65.0, true, 0xf0f0)
+	add_omni.call(omni_pos, 3.0, true, 0xff00)
+	# Two shadowed lights of the same kind also need the additive-only pass.
+	add_omni.call(omni_pos, 3.0, true, 1 << 8)
+	add_spot.call(spot_pos, spot_tgt, 3.0, 65.0, true, 1 << 4)
+	# Reuse the same samples. Each draw links one material's programs, so
+	# the browser can present loading progress between expensive batches.
+	var dry: Array[Material] = []
+	var marked: Array[Material] = []
 	if not _web_warmed:
-		Fx.keep_textures()
-		batch1 = Node3D.new()
-		root.add_child(batch1)
-		tasks = [
-			# Batch 1: decal-free world surface across all 14 lighting subsets, skinned rig, dissolve/cut/view.
-			func() -> void:
-				var dry := Mats.get_mat("drywall", "")
-				for i in 14:
-					var gx := -0.24 + float(i % 7) * 0.08
-					var gy := 0.06 if i < 7 else -0.06
-					add_sample.call(box_mesh, dry, put.call(gx, gy, 1.65), 1 << (i + 1), true, {}, batch1)
-				var gm_view := Mats.get_mat("gunmetal", "view")
-				var view_bits := [1 << 3, 1 << 4, 1 << 9, 1 << 10, 1 << 12, 1 << 13, 1 << 14]
-				for vi in view_bits.size():
-					add_sample.call(box_mesh, gm_view, put.call(-0.24 + float(vi) * 0.08, 0.16, 1.45), view_bits[vi], false, {}, batch1),
-			# Batch 1b: strictly outside 0xFFFF (guaranteed decal-free) ADDITIVE_OMNI permutations + glass_web Spot-only.
-			func() -> void:
-				if is_instance_valid(batch1):
-					batch1.visible = false
-					batch1.queue_free()
-				batch1b = Node3D.new()
-				root.add_child(batch1b)
-				sl_u.light_cull_mask = 1 << 17
-				sl_s.light_cull_mask = 0
-				ol_u.light_cull_mask = 1 << 18
-				ol_s.light_cull_mask = (1 << 16) | (1 << 17) | (1 << 18)
-				var dry := Mats.get_mat("drywall", "")
-				add_sample.call(box_mesh, dry, put.call(-0.10, 0.0, 1.65), 1 << 16, true, {}, batch1b)
-				add_sample.call(box_mesh, dry, put.call(0.00, 0.0, 1.65), 1 << 17, true, {}, batch1b)
-				add_sample.call(box_mesh, dry, put.call(0.10, 0.0, 1.65), 1 << 18, true, {}, batch1b)
-				add_sample.call(box_mesh, Mats.get_mat("glass", ""), put.call(0.0, 0.12, 1.65), 1 << 17, false, {}, batch1b),
-			# Batch 2: decal-receiving concrete across all 14 lighting subsets, glass_web across 4 light combos, light-free unshaded samples on 1<<19, Rig/dissolve/grate on root, chapter extras.
-			func() -> void:
-				if is_instance_valid(batch1b):
-					batch1b.visible = false
-					batch1b.queue_free()
-				sl_u.light_cull_mask = mask_sl_u
-				sl_s.light_cull_mask = mask_sl_s
-				ol_u.light_cull_mask = mask_ol_u
-				ol_s.light_cull_mask = mask_ol_s
-				var conc := Mats.get_mat("concrete", "")
-				for i in 14:
-					var gx := -0.24 + float(i % 7) * 0.08
-					var gy := 0.06 if i < 7 else -0.06
-					add_sample.call(box_mesh, conc, put.call(gx, gy, 1.65), 1 << (i + 1), true)
-				var decal_pos: Vector3 = put.call(0.0, 0.0, 1.65)
-				Fx.decal("denied", decal_pos, from.basis.z, 0.90, 0.0, 0.5)
-				var r := Rig.new(Mats.model("enemies/returned_mail", "local"))
-				root.add_child(r)
-				r.scale = Vector3.ONE * 0.14
-				r.global_position = put.call(0.24, 0.24, 1.65)
-				r.param("glow", Vector4(1, 0.8, 0.2, 1))
-				r.param("hit_flash", 0.4)
-				for mi: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false):
-					mi.layers = 1 << 18
-				add_sample.call(box_mesh, Mats.get_mat("steel_dark", "dissolve"), put.call(0.08, 0.24, 1.65), 1 << 18, true, {"dissolve": 0.35})
-				add_sample.call(box_mesh, Mats.get_mat("grate", ""), put.call(0.16, 0.24, 1.65), 1 << 18, true)
-				var gl_mat := Mats.get_mat("glass", "")
-				var gl_bits := [1 << 19, 1 << 2, 1 << 3, 1 << 4]
-				for gi in gl_bits.size():
-					add_sample.call(box_mesh, gl_mat, put.call(-0.24 + float(gi) * 0.08, -0.16, 1.65), gl_bits[gi], false)
-				add_sample.call(box_mesh, Mats.get_mat("glass_red", "view"), put.call(0.10, -0.16, 1.45), 1 << 19, false)
-				if ResourceLoader.exists("res://src/shaders/rain_web.gdshader"):
-					var rq := QuadMesh.new()
-					rq.size = Vector2(0.02, 0.08)
-					var rm := ShaderMaterial.new()
-					rm.shader = load("res://src/shaders/rain_web.gdshader")
-					rq.material = rm
-					var rmm := MultiMesh.new()
-					rmm.transform_format = MultiMesh.TRANSFORM_3D
-					rmm.mesh = rq
-					rmm.instance_count = 1
-					rmm.set_instance_transform(0, Transform3D.IDENTITY)
-					var rmi := MultiMeshInstance3D.new()
-					rmi.multimesh = rmm
-					rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					rmi.layers = 1 << 19
-					root.add_child(rmi)
-					var rpos: Vector3 = put.call(0.18, -0.16, 1.65)
-					rmi.global_position = rpos
-				var lbl := Label3D.new()
-				lbl.text = "W"
-				lbl.font = load("res://assets/fonts/Inter.woff2")
-				lbl.font_size = 32
-				lbl.pixel_size = 0.002
-				lbl.outline_size = 0
-				lbl.shaded = false
-				lbl.double_sided = false
-				lbl.alpha_cut = Label3D.ALPHA_CUT_DISABLED
-				lbl.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-				lbl.layers = 1 << 19
-				lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				root.add_child(lbl)
-				lbl.global_position = put.call(-0.12, 0.24, 1.65)
-				var um := StandardMaterial3D.new()
-				um.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				um.disable_receive_shadows = true
-				um.albedo_color = Color.WHITE
-				add_sample.call(box_mesh, um, put.call(0.0, 0.24, 1.65), 1 << 19, false)
-				if ResourceLoader.exists("res://src/shaders/orb.gdshader"):
-					var sm := ShaderMaterial.new()
-					sm.shader = load("res://src/shaders/orb.gdshader")
-					add_sample.call(box_mesh, sm, put.call(-0.24, 0.24, 1.65), 1 << 19, false)
-				warm_chapter_extras.call(),
-			# Batch 3: FX particles & combat effects (layer 1<<18).
-			# Wait 4 frames so fixed_fps=30 GPUParticles3D executes both init and process TF shaders.
-			func() -> void:
-				Fx.burst("spark", put.call(-0.16, 0.22, 1.65), Vector3.UP, 0.4)
-				Fx.burst("dust", put.call(-0.08, 0.22, 1.65), Vector3.UP, 0.4)
-				Fx.burst("paper", put.call(0.00, 0.22, 1.65), Vector3.UP, 0.4)
-				Fx.burst("smoke", put.call(0.08, 0.22, 1.65), Vector3.UP, 0.4)
-				Fx.burst("glass", put.call(0.16, 0.22, 1.65), Vector3.UP, 0.4)
-				Fx.tracer(put.call(-0.18, 0.18, 1.65), put.call(0.18, 0.18, 1.65), Color.WHITE, 0.03, 1.0)
-				Fx.ring(put.call(0.00, 0.18, 1.65), Vector3.UP, 0.22, Color.WHITE, 1.0)
-				Fx.flash(put.call(0.00, 0.20, 1.65), Color.WHITE, 0.8, 0.8, 1.0),
-		]
-		wait_frames = [1, 2, 1, 4]
-	else:
-		tasks = [warm_chapter_extras]
-		wait_frames = [1]
-
-	var total := tasks.size()
-	for i in total:
-		tasks[i].call()
-		for _f in wait_frames[i]:
-			await tree.process_frame
+		dry.assign([Mats.get_mat("drywall"), Mats.get_mat("grate")])
+		marked.assign(dry)
+		# Fading actors and debris are outside the decal mask.
+		dry.append(Mats.get_mat("steel_dark", "dissolve"))
+		var glass := Mats.get_mat("glass")
+		for i in 4:
+			add_sample.call(box_mesh, glass, put.call(-0.18 + i * 0.08, -0.26, 1.65), 1 << i, false)
+	if need_poses:
+		# Actor meshes receive lights and shadows, but no decals. Include the
+		# dry lighting permutations even when arriving from another chapter.
+		dry.append(Mats.get_mat("steel_dark", "skinned"))
+	if need_water:
+		var water := ShaderMaterial.new()
+		water.shader = _web_shader("res://src/shaders/water.gdshader")
+		dry.append(water)
+		marked.append(water)
+	if need_ground:
+		var ground := ShaderMaterial.new()
+		ground.shader = _web_shader("res://src/shaders/ground.gdshader")
+		add_sample.call(box_mesh, ground, put.call(0.0, 0.0, 1.45), 1 << 19, false)
+	var samples: Array[MeshInstance3D] = []
+	var batches := dry + marked
+	for batch in batches.size():
+		if batch == dry.size():
+			# A bullet hole changes the program on an otherwise identical wall.
+			Fx.decal("denied", put.call(0.0, 0.0, 1.65), from.basis.z, 1.1, 0.0, 0.5)
+		if samples.is_empty():
+			for i in 16:
+				var pos: Vector3 = put.call((i % 8 - 3.5) * 0.075, (i / 8) * 0.06, 1.65)
+				samples.append(add_sample.call(box_mesh, batches[batch], pos, 1 << i))
+		else:
+			for sample in samples:
+				sample.material_override = batches[batch]
+		# process_frame can fire before the first render.
+		await RenderingServer.frame_post_draw
 		if step.is_valid():
-			step.call(float(i + 1) / float(total))
+			step.call(0.75 * (batch + 1) / batches.size())
+	if not _web_warmed:
+		var r := Rig.new(Mats.model("enemies/returned_mail", "local"))
+		root.add_child(r)
+		r.scale = Vector3.ONE * 0.14
+		r.global_position = put.call(0.24, 0.24, 1.65)
+		r.param("glow", Vector4(1, 0.8, 0.2, 1))
+		r.param("hit_flash", 0.4)
+		for mi: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = 1 << 18
+		if ResourceLoader.exists("res://src/shaders/rain_web.gdshader"):
+			var rq := QuadMesh.new()
+			rq.size = Vector2(0.02, 0.08)
+			var rm := ShaderMaterial.new()
+			rm.shader = _web_shader("res://src/shaders/rain_web.gdshader")
+			rq.material = rm
+			var rmm := MultiMesh.new()
+			rmm.transform_format = MultiMesh.TRANSFORM_3D
+			rmm.mesh = rq
+			rmm.instance_count = 1
+			rmm.set_instance_transform(0, Transform3D.IDENTITY)
+			var rmi := MultiMeshInstance3D.new()
+			rmi.multimesh = rmm
+			rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rmi.layers = 1 << 19
+			root.add_child(rmi)
+			var rpos: Vector3 = put.call(0.18, -0.16, 1.65)
+			rmi.global_position = rpos
+		var lbl := Label3D.new()
+		lbl.text = "W"
+		lbl.font = load("res://assets/fonts/Inter.woff2")
+		lbl.font_size = 32
+		lbl.pixel_size = 0.002
+		lbl.outline_size = 0
+		lbl.shaded = false
+		lbl.double_sided = false
+		lbl.alpha_cut = Label3D.ALPHA_CUT_DISABLED
+		lbl.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		lbl.layers = 1 << 19
+		lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(lbl)
+		lbl.global_position = put.call(-0.12, 0.24, 1.65)
+		var um := StandardMaterial3D.new()
+		um.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		um.disable_receive_shadows = true
+		um.albedo_color = Color.WHITE
+		add_sample.call(box_mesh, um, put.call(0.0, 0.24, 1.65), 1 << 19, false)
+		if ResourceLoader.exists("res://src/shaders/orb.gdshader"):
+			var sm := ShaderMaterial.new()
+			sm.shader = _web_shader("res://src/shaders/orb.gdshader")
+			add_sample.call(box_mesh, sm, put.call(-0.24, 0.24, 1.65), 1 << 19, false)
+	await RenderingServer.frame_post_draw
+	if step.is_valid():
+		step.call(0.8)
+	if not _web_warmed:
+		Fx.burst("spark", put.call(-0.16, 0.22, 1.65), Vector3.UP, 0.4)
+		Fx.burst("dust", put.call(-0.08, 0.22, 1.65), Vector3.UP, 0.4)
+		Fx.burst("paper", put.call(0.00, 0.22, 1.65), Vector3.UP, 0.4)
+		Fx.burst("smoke", put.call(0.08, 0.22, 1.65), Vector3.UP, 0.4)
+		Fx.burst("glass", put.call(0.16, 0.22, 1.65), Vector3.UP, 0.4)
+		Fx.tracer(put.call(-0.18, 0.18, 1.65), put.call(0.18, 0.18, 1.65), Color.WHITE, 0.03, 1.0)
+		Fx.ring(put.call(0.00, 0.18, 1.65), Vector3.UP, 0.22, Color.WHITE, 1.0)
+		Fx.flash(put.call(0.00, 0.20, 1.65), Color.WHITE, 0.8, 0.8, 1.0)
+		# Allow fixed-rate particles to run both their init and update shaders.
+		for i in 4:
+			await tree.process_frame
 	_web_warmed = true
+	_web_warmed_water = _web_warmed_water or need_water
+	_web_warmed_ground = _web_warmed_ground or need_ground
+	_web_warmed_poses = _web_warmed_poses or need_poses
+	if step.is_valid():
+		step.call(1.0)
 	for hl in hidden_lights:
 		if is_instance_valid(hl):
 			hl.visible = true

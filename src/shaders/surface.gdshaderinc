@@ -38,11 +38,39 @@ varying vec3 wpos;
 varying vec3 wnrm;
 
 varying float wy;
-#ifdef HELD
+#if defined(WORLD_STATIC) && CURRENT_RENDERER == RENDERER_COMPATIBILITY
+uniform bool held = false;
+#elif defined(HELD)
+const bool held = true;
+#endif
+#if (defined(WORLD_STATIC) || defined(LOCAL)) && CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#define HAS_EMBER
+uniform bool ember = false;
+#elif defined(EMBER)
+#define HAS_EMBER
+const bool ember = true;
+#endif
+#if defined(HELD) || (defined(WORLD_STATIC) && CURRENT_RENDERER == RENDERER_COMPATIBILITY)
 uniform float view_fov = 62.0;
 #endif
 
+#if defined(LOCAL) && CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#include "web_pose.gdshaderinc"
+#endif
+
 void vertex() {
+#if defined(LOCAL) && CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Rigid joints use one transform each, packed by web_pose.gd. Detached
+	// pieces and other ordinary dissolves keep their original local vertices.
+	if (rig_row > 0) {
+		vec3 offset;
+		mat3 joint = read_joint(UV2.x, offset);
+		VERTEX = joint * VERTEX + offset;
+		NORMAL = normalize(joint * NORMAL);
+		TANGENT = normalize(joint * TANGENT);
+		BINORMAL = normalize(joint * BINORMAL);
+	}
+#endif
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wy = w.y;
 #ifdef LOCAL
@@ -50,12 +78,14 @@ void vertex() {
 #else
 	wpos = local_space ? VERTEX : w;
 #endif
-#ifdef HELD
-	Z_CLIP_SCALE = 0.25; // drawn as if it were nearer, so walls never cut through it
-	float aspect = PROJECTION_MATRIX[1][1] / PROJECTION_MATRIX[0][0];
-	float f = sign(PROJECTION_MATRIX[1][1]) / tan(view_fov * PI / 360.0);
-	PROJECTION_MATRIX[0][0] = f / aspect;
-	PROJECTION_MATRIX[1][1] = f;
+#if defined(HELD) || (defined(WORLD_STATIC) && CURRENT_RENDERER == RENDERER_COMPATIBILITY)
+	Z_CLIP_SCALE = held ? 0.25 : 1.0; // draw held weapons nearer so walls never cut through them
+	if (held) {
+		float aspect = PROJECTION_MATRIX[1][1] / PROJECTION_MATRIX[0][0];
+		float f = sign(PROJECTION_MATRIX[1][1]) / tan(view_fov * PI / 360.0);
+		PROJECTION_MATRIX[0][0] = f / aspect;
+		PROJECTION_MATRIX[1][1] = f;
+	}
 #endif
 	wnrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
@@ -132,11 +162,13 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ao = 1.0;
 #endif
-#ifdef EMBER
-	float heat = pow(1.0 - smoothstep(0.0, 0.42, ao), 2.0);
-	float breathe = 0.6 + 0.4 * sin(game_time * 2.3 + big.r * 14.0 + wpos.y * 2.0);
-	emi += mix(vec3(1.0, 0.13, 0.01), vec3(1.0, 0.62, 0.18), heat) * heat * breathe * emission_energy;
-	ao = 1.0;
+#ifdef HAS_EMBER
+	if (ember) {
+		float heat = pow(1.0 - smoothstep(0.0, 0.42, ao), 2.0);
+		float breathe = 0.6 + 0.4 * sin(game_time * 2.3 + big.r * 14.0 + wpos.y * 2.0);
+		emi += mix(vec3(1.0, 0.13, 0.01), vec3(1.0, 0.62, 0.18), heat) * heat * breathe * emission_energy;
+		ao = 1.0;
+	}
 #endif
 
 	// Only for things that can burn away. Merely being able to discard makes a surface run all of

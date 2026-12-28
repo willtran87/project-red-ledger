@@ -67,6 +67,7 @@ jobs:
           python3 tools/export_web.py \
             --godot "$HOME/.cache/godot-4.8-web/Godot_v${GODOT_VERSION}_linux.x86_64" \
             --in-place \
+            --audit \
             --out dist
           ls -lh dist
 

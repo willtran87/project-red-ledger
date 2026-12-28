@@ -44,6 +44,8 @@ var _rec_v := Vector3.ZERO
 var _spin := 0.0
 var _spin_v := 0.0
 var _parts := {}
+var _view_meshes: Array[MeshInstance3D] = []
+var _last_power := -1.0
 var _barrel := 0
 var _tape: Node3D
 var _tape_line: MeshInstance3D
@@ -262,7 +264,11 @@ func _swap() -> void:
 	var m: Node3D = _models[now]
 	m.visible = true
 	_parts.clear()
+	_view_meshes.clear()
+	_last_power = -1.0
 	for n: Node in m.find_children("*", "Node3D", true, false):
+		if n is MeshInstance3D:
+			_view_meshes.append(n)
 		_parts[String(n.name)] = n
 		if not n.has_meta("rest"):
 			n.set_meta("rest", (n as Node3D).transform)
@@ -427,6 +433,9 @@ func _shot(dmg: float, deg: float, n: int, force := 1.5) -> void:
 	var m := muzzle()
 	var any := false
 	var kill := false
+	var group := n > 1 and Game.is_web()
+	if group:
+		Sfx.group_impacts(true)
 	for i in n:
 		var dir := _aimed(deg)
 		var h := Combat.bullet(player, a, dir, dmg, {"force": force})
@@ -435,6 +444,8 @@ func _shot(dmg: float, deg: float, n: int, force := 1.5) -> void:
 		if h.hit is Enemy:
 			any = true
 			kill = kill or h.hit.dead()
+	if group:
+		Sfx.group_impacts(false)
 	if any:
 		landed.emit(kill, false)
 
@@ -756,7 +767,7 @@ func _moving_parts() -> void:
 	match now:
 		"staple_driver":
 			_slide("slide", Vector3(0, 0, 0.045 * clampf(_hop * 1.4 - 0.2, 0.0, 1.0) + 0.02 * charge))
-			_power("staple_driver", 0.8 + _flash * 3.0 + charge * 4.0)
+			_power(0.8 + _flash * 3.0 + charge * 4.0)
 		"twin_bore_riveter":
 			_slide("barrels", Vector3(0, 0, 0.05 * _hop))
 			var since: float = DEFS[now].wait * _rate() - _wait
@@ -778,18 +789,21 @@ func _moving_parts() -> void:
 		"plasma_copier":
 			_slide("bar", Vector3(0, 0, -0.06 + 0.12 * absf(fmod(Game.clock * (3.0 if _heat > 0.0 or _flash > 0.0 else 0.4), 2.0) - 1.0)))
 			_slide("lid", Vector3.ZERO, Vector3(0.9 * sin(_lid * PI), 0, 0))
-			_power("plasma_copier", 0.7 + _flash * 1.6)
+			_power(0.7 + _flash * 1.6)
 		"binding_engine":
 			_slide("core", Vector3.ZERO, Vector3(0, 0, _spin))
 			var open := 0.1 + charge * 0.7 + _flash * 0.6
 			_slide("claw_l", Vector3.ZERO, Vector3(0, open, 0))
 			_slide("claw_r", Vector3.ZERO, Vector3(0, -open, 0))
 			_slide("wheel", Vector3.ZERO, Vector3(_spin * 0.2, 0, 0))
-			_power("binding_engine", 0.6 + charge * 4.0 + _flash * 6.0)
+			_power(0.6 + charge * 4.0 + _flash * 6.0)
 
 
-func _power(id: String, k: float) -> void:
-	for mi: MeshInstance3D in _models[id].find_children("*", "MeshInstance3D", true, false):
+func _power(k: float) -> void:
+	if k == _last_power:
+		return
+	_last_power = k
+	for mi in _view_meshes:
 		mi.set_instance_shader_parameter("power", k)
 
 

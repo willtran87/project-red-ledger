@@ -2,6 +2,8 @@ extends Node
 ## Listens to the live mix: effects step back under a voice, music follows the fight, and nothing clips.
 ## godot --headless --path . res://test/mix.tscn
 
+const FrameBudget := preload("res://test/frame_budget.gd")
+
 var bad := 0
 
 
@@ -44,6 +46,7 @@ func _ready() -> void:
 		top = maxf(top, AudioServer.get_bus_peak_volume_left_db(0, 0))
 	_same("two dozen blasts at once peak at %.1f dB" % top, top <= 0.0)
 	print("MIX %s" % ("ok" if bad == 0 else "%d wrong" % bad))
+	await FrameBudget.finish_audio(get_tree())
 	get_tree().quit(bad)
 
 

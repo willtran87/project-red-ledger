@@ -51,8 +51,10 @@ func setup(d: Dictionary, o: Dictionary, b: Builder) -> void:
 		var w := width / n
 		var g := Geo.new()
 		_panel(g, look, w, height, i)
-		for mi in g.build(l, door_layers | (1 << 16), true):
+		var panels := g.build(l, door_layers | (1 << 16), true)
+		for mi in panels:
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		MeshMerge.batch_archive_shadows(panels)
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
 		sh.size = Vector3(w, height, 0.12)
@@ -151,6 +153,11 @@ func _tint() -> void:
 		c = TONES[key]
 	var m: StandardMaterial3D = _lamp.material_override
 	m.albedo_color = c * 4.5
+
+
+## Attach decorations to the sliding panel, in its own local coordinates.
+func leaf(index: int) -> Node3D:
+	return _leaf[index]
 
 
 func rids() -> Array[RID]:

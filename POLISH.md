@@ -2,7 +2,7 @@
 
 **Bring Red Ledger HD to the standard of a commercial release.** Each line below passes or fails. A line only gets a tick when something was run or looked at to prove it, and the proof is named. The tests are described in `README.md`.
 
-Last checked on 24 December 2026, on an M1 Max.
+The Mac results below are from 24 December 2026 on an M1 Max. The Chapter III Web results are from 28 December 2026 on Windows.
 
 ## 1. Nothing is broken
 
@@ -18,6 +18,9 @@ Last checked on 24 December 2026, on an M1 Max.
 
 ## 2. It runs properly
 
+Use the [performance budgets and repeatable checks](PERFORMANCE.md) for new measurements. Record the hardware, build, resolution and frame percentiles alongside the results.
+
+- [ ] Chapter III sustains 60 FPS in the browser at 1080p on Medium with Hold 60 off. Three 22-second combat runs in Chromium 159 on an RTX 3090 averaged 55.41 FPS. The median run p95 was 25.7 ms and the worst frame took 51.5 ms. [Combat measurements and remaining limits](PERFORMANCE.md#combat-budget)
 - [ ] 60 frames a second at 4K on this Mac in the heaviest views, with Hold 60 on. ***Nearly.** Typical frame in a fight, Chapters I to V: 10.6, 15.5, 13.6, 15.2 and 13.9 ms (60 a second needs 16.7). The slowest one in twenty takes 16 to 23 ms. Measured with other heavy programs running, so it should be measured again on a quiet machine.*
 - [ ] No stall over 50 ms during play. ***Not settled.** The last run, in the packaged app on a badly overloaded Mac, had one frame of 56 ms (Chapter III; typical frame 14.5). Measure again on a quiet machine. Before that:* *`bot frames=11`, worst frame in each chapter: 42, 40, 32, 43 and 44 ms. With nothing cached, as on a first start: 28.5 ms (Chapter III). Longer stalls did appear in some runs while other programs were drawing; they did not come back in repeats of the same fight.*
 - [x] Full screen, windowed and resized all draw correctly. *`screen`*
