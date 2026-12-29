@@ -9,7 +9,7 @@ Catastrophe modernism. Late-century corporate and industrial equipment, solid an
 Quality bar: it has to hold up at arm's length on a 4K screen. That means layered forms (big shape, secondary panels, small hardware), bevels on everything, and variety of material on every object. A plain box with a texture is not finished. Nor is noise for its own sake: leave calm areas next to busy ones.
 
 The original game's sprites are the design reference for enemies, weapons and props:
-`/Users/wtran/Projects/project-red-ledger/assets/public_runtime/{enemies,bosses,weapons,props,pickups}` (read only, never write there).
+`assets/public_runtime/{enemies,bosses,weapons,props,pickups}` (read only, never write there).
 
 ## Tools
 
