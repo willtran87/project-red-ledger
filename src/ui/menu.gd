@@ -467,6 +467,18 @@ func dead() -> void:
 	_focus_first()
 
 
+func load_failed(ch: int) -> void:
+	_frame("load_failed", 0.72, 130)
+	_back = func() -> void: chose.emit("title", null)
+	var c: Dictionary = Game.CHAPTERS[clampi(ch, 0, Game.CHAPTERS.size() - 1)]
+	_heading("Could not load chapter", 58)
+	_box.add_child(Type.label("Chapter %s, %s could not be downloaded.\nCheck your connection and try again." % [c.roman, c.title], 24, 400, Color("cfccc4")))
+	_gap(30)
+	_button("Try again", func() -> void: chose.emit("retry", null))
+	_button("Leave to title", func() -> void: chose.emit("title", null))
+	_focus_first()
+
+
 func loading(ch: int) -> ColorRect:
 	clear()
 	_screen = "loading"

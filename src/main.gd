@@ -88,10 +88,18 @@ func play(ch: int) -> void:
 	var base := 0.0
 	if Game.is_web() and ch >= 1:
 		base = 0.18
-		await _PackLoader.ensure_chapter(self, ch, func(k: float) -> void:
+		var pack_ok := await _PackLoader.ensure_chapter(self, ch, func(k: float) -> void:
 			if is_instance_valid(bar):
 				bar.size.x = 420.0 * base * k)
-	level = (load(Game.CHAPTERS[ch].script) as GDScript).new()
+		if not pack_ok:
+			_load_failed(ch)
+			return
+	var level_script := load(Game.CHAPTERS[ch].script) as GDScript
+	if level_script == null:
+		push_error("Main: failed to load chapter script %s" % Game.CHAPTERS[ch].script)
+		_load_failed(ch)
+		return
+	level = level_script.new()
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	# Before raise_up finishes, room visibility and the shadow budget haven't
 	# been applied yet. Skip drawing that temporary scene in the browser.
@@ -137,6 +145,16 @@ func play(ch: int) -> void:
 		level.save_here()
 	if Game.is_web() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_show_web_gate()
+
+
+func _load_failed(ch: int) -> void:
+	busy = false
+	_hide_web_gate()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.visible = false
+	menu.load_failed(ch)
+	Game.fit()
 
 
 func read_document(doc: String) -> void:
